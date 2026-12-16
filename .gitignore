@@ -1,0 +1,46 @@
+# Dependencies
+/node_modules
+/.pnp
+.pnp.js
+.yarn/cache
+
+# Testing
+/coverage
+
+# Next.js
+/.next/
+/out/
+
+# Production
+/build
+
+# Misc
+.DS_Store
+*.pem
+
+# Debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Local environment files
+.env*.local
+.env
+
+# Vercel
+.vercel
+
+# TypeScript
+*.tsbuildinfo
+next-env.d.ts
+
+# Tauri Windows desktop build artifacts
+/src-tauri/target/
+/src-tauri/gen/
+
+# Generated PWA service worker files (rebuilt on npm run build)
+/public/sw.js
+/public/workbox-*.js
+/public/fallback-*.js
+/public/worker-*.js
+

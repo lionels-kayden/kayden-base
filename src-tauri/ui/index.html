@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="vi" class="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Workspace OS — Windows Desktop</title>
+  <link rel="stylesheet" href="./app.css" />
+</head>
+<body>
+  <main class="card">
+    <div class="brand">
+      <div class="logo">OS</div>
+      <div>
+        <h1>Personal &amp; Workspace OS</h1>
+        <p class="subtitle">Ứng dụng Windows Desktop (Tauri v2)</p>
+      </div>
+    </div>
+
+    <div id="statusBox" class="status">
+      Nhập địa chỉ HTTPS của Workspace (Vercel) hoặc <code>http://localhost:3000</code> khi chạy máy cục bộ.
+    </div>
+
+    <form id="connectForm">
+      <label for="serverUrl">Địa chỉ máy chủ Workspace</label>
+      <input
+        id="serverUrl"
+        type="url"
+        autocomplete="url"
+        spellcheck="false"
+        placeholder="https://workspace-cuaban.vercel.app"
+        required
+      />
+      <p class="hint">
+        Bảo mật: chỉ chấp nhận <strong>HTTPS</strong> hoặc máy cục bộ <strong>localhost / 127.0.0.1</strong>.
+      </p>
+
+      <div class="actions">
+        <button id="connectBtn" type="submit" class="btn-primary">
+          Kết nối &amp; Mở Workspace
+        </button>
+        <div class="row">
+          <button id="retryBtn" type="button" class="btn-secondary">Thử lại</button>
+          <button id="localBtn" type="button" class="btn-secondary">Dùng Localhost :3000</button>
+        </div>
+      </div>
+    </form>
+
+    <div class="shortcuts">
+      <span>Tạo nhanh toàn cục: <kbd>Ctrl+Shift+Space</kbd></span>
+      <span>Đóng cửa sổ: Thu xuống System Tray</span>
+    </div>
+  </main>
+
+  <script src="./app.js"></script>
+</body>
+</html>

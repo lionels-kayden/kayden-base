@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Default capability for the local Workspace OS launcher window only. Remote origins receive zero Tauri IPC privileges.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default"
+  ]
+}

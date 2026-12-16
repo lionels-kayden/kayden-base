@@ -1,0 +1,61 @@
+{
+  "id": "/dashboard",
+  "name": "Kayden Base",
+  "short_name": "Kayden Base",
+  "description": "Kayden Base by Jev Kayden — Không gian điều hành công việc & cá nhân: Kanban, Tài chính thông minh, Pomodoro Studio, Lịch đa lớp & Second Brain.",
+  "start_url": "/dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "orientation": "any",
+  "categories": ["productivity", "business", "finance", "utilities"],
+  "icons": [
+    {
+      "src": "/icons/icon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Nhiệm vụ cá nhân",
+      "short_name": "Tasks",
+      "url": "/tasks",
+      "icons": [{ "src": "/icons/icon-192x192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "4gaBoards Kanban",
+      "short_name": "Boards",
+      "url": "/boards",
+      "icons": [{ "src": "/icons/icon-192x192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Focus Studio",
+      "short_name": "Pomodoro",
+      "url": "/pomodoro",
+      "icons": [{ "src": "/icons/icon-192x192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Tài chính",
+      "short_name": "Finance",
+      "url": "/finance",
+      "icons": [{ "src": "/icons/icon-192x192.png", "sizes": "192x192" }]
+    }
+  ]
+}
+
