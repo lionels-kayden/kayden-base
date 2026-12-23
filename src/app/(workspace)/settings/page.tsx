@@ -36,6 +36,7 @@ import { getProjectsAction } from "@/features/boards/actions";
 import { PinSetupDialog } from "@/features/auth/components/pin-setup-dialog";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { usePwaInstall } from "@/hooks/use-pwa-install";
+import { AppDownloadDialog } from "@/components/layout/app-download-dialog";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -182,6 +183,7 @@ interface GoogleStatus {
 export default function SettingsPage() {
   const { user, profile, loading: isUserLoading, refreshProfile } = useAuthUser();
   const { canInstall, isInstalled, isIOS, isDesktopApp, promptInstall } = usePwaInstall();
+  const [downloadDialogOpen, setDownloadDialogOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
 
   // Tab 1: Profile State
@@ -1300,21 +1302,34 @@ export default function SettingsPage() {
                         : "Cài đặt ra Desktop Windows hoặc Màn hình chính điện thoại để mở nhanh ngoại tuyến."}
                 </p>
               </div>
-              {canInstall && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="gap-1.5 text-xs shrink-0"
-                  onClick={async () => {
-                    const ok = await promptInstall();
-                    if (ok) toast.success("Đang cài đặt Kayden Base thành ứng dụng...");
-                  }}
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  <span>Cài đặt ứng dụng</span>
-                </Button>
-              )}
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {canInstall && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="gap-1.5 text-xs shrink-0"
+                    onClick={async () => {
+                      const ok = await promptInstall();
+                      if (ok) toast.success("Đang cài đặt Kayden Base thành ứng dụng...");
+                    }}
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>Cài nhanh PWA</span>
+                  </Button>
+                )}
+                {!isDesktopApp && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="gap-1.5 text-xs shrink-0"
+                    onClick={() => setDownloadDialogOpen(true)}
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>Tải bản PC / APK / TestFlight</span>
+                  </Button>
+                )}
+              </div>
             </div>
           </div>
         </TabsContent>
@@ -2242,6 +2257,11 @@ export default function SettingsPage() {
       <AIBriefingCenterModal
         open={isBriefingModalOpen}
         onOpenChange={setIsBriefingModalOpen}
+      />
+
+      <AppDownloadDialog
+        open={downloadDialogOpen}
+        onOpenChange={setDownloadDialogOpen}
       />
     </div>
   );

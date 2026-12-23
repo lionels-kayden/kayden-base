@@ -28,7 +28,9 @@
       },
       "nsis": {
         "installMode": "currentUser",
-        "displayLanguageSelector": false
+        "displayLanguageSelector": false,
+        "startMenuFolder": "Kayden Base",
+        "compression": "lzma"
       }
     }
   }

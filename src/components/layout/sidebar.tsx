@@ -35,6 +35,7 @@ import {
   QUICK_CAPTURE_OPEN_EVENT,
 } from "./workspace-events";
 import { usePwaInstall } from "@/hooks/use-pwa-install";
+import { AppDownloadDialog } from "./app-download-dialog";
 import { cn } from "@/lib/utils";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -100,7 +101,8 @@ export function Sidebar() {
   };
   const { user, profile } = useAuthUser();
   const { isUnlocked, lock, hydrate } = useSecurityLock();
-  const { canInstall, isInstalled, promptInstall } = usePwaInstall();
+  const { isDesktopApp } = usePwaInstall();
+  const [downloadOpen, setDownloadOpen] = useState<boolean>(false);
 
   const isOnline = useConnectivityStore((s) => s.isOnline);
   const pendingCount = useConnectivityStore((s) => s.pendingCount);
@@ -359,17 +361,14 @@ export function Sidebar() {
 
       {/* Footer Area: Compact Status Strip, PWA Install, User Profile & Local Demo Controls */}
       <div className="p-2.5 border-t border-border space-y-2 shrink-0 bg-background/40">
-        {!isCollapsed && canInstall && !isInstalled && (
+        {!isCollapsed && !isDesktopApp && (
           <button
             type="button"
-            onClick={async () => {
-              const ok = await promptInstall();
-              if (ok) toast.success("Đã bắt đầu cài đặt App Desktop!");
-            }}
+            onClick={() => setDownloadOpen(true)}
             className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg border border-primary/30 bg-primary/10 text-primary hover:bg-primary/15 text-[11px] font-semibold transition-colors"
           >
             <Download className="h-3.5 w-3.5 shrink-0" />
-            <span>Cài đặt ứng dụng</span>
+            <span>Tải ứng dụng</span>
           </button>
         )}
 
@@ -482,6 +481,7 @@ export function Sidebar() {
           </>
         )}
       </div>
+      <AppDownloadDialog open={downloadOpen} onOpenChange={setDownloadOpen} />
     </aside>
   );
 }

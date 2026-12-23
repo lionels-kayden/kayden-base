@@ -34,6 +34,7 @@ import { clearAllLocalUserCache } from "@/lib/offline/local-persistence";
 import { ThemeToggle } from "./theme-toggle";
 import { COMMAND_PALETTE_OPEN_EVENT } from "./workspace-events";
 import { usePwaInstall } from "@/hooks/use-pwa-install";
+import { AppDownloadDialog } from "./app-download-dialog";
 import { usePomodoroStore } from "@/features/pomodoro/store/use-pomodoro-store";
 import { toast } from "sonner";
 
@@ -67,7 +68,8 @@ export function MobileNav() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const { isUnlocked, lock } = useSecurityLock();
-  const { canInstall, isInstalled, isIOS, promptInstall } = usePwaInstall();
+  const { isDesktopApp } = usePwaInstall();
+  const [downloadOpen, setDownloadOpen] = useState(false);
 
   const isMoreRouteActive = moreMobileItems.some((item) => pathname.startsWith(item.href));
 
@@ -195,24 +197,17 @@ export function MobileNav() {
               })}
             </div>
 
-            {(canInstall || (isIOS && !isInstalled)) && (
+            {!isDesktopApp && (
               <button
                 type="button"
-                onClick={async () => {
-                  if (canInstall) {
-                    const ok = await promptInstall();
-                    if (ok) {
-                      toast.success("Đang cài đặt ứng dụng lên màn hình chính...");
-                      setMoreOpen(false);
-                    }
-                  } else {
-                    toast.info('Trên Safari: nhấn biểu tượng Chia sẻ -> "Thêm vào MH chính".');
-                  }
+                onClick={() => {
+                  setMoreOpen(false);
+                  setDownloadOpen(true);
                 }}
                 className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-primary/30 bg-primary/10 text-primary text-xs font-semibold"
               >
                 <Download className="h-3.5 w-3.5 shrink-0" />
-                <span>Cài ứng dụng lên màn hình chính</span>
+                <span>Tải ứng dụng (APK / TestFlight / PC)</span>
               </button>
             )}
 
@@ -282,6 +277,7 @@ export function MobileNav() {
           <span>Thêm</span>
         </button>
       </nav>
+      <AppDownloadDialog open={downloadOpen} onOpenChange={setDownloadOpen} />
     </>
   );
 }
