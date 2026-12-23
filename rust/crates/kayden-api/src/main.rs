@@ -46,6 +46,9 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/v1/bootstrap/tasks", get(routes::bootstrap::bootstrap_tasks))
         .route("/api/v1/bootstrap/boards", get(routes::bootstrap::bootstrap_boards))
         .route("/api/v1/bootstrap/calendar", get(routes::bootstrap::bootstrap_calendar))
+        .route("/api/v1/bootstrap/notes", get(routes::bootstrap::bootstrap_notes))
+        .route("/api/v1/bootstrap/habits", get(routes::bootstrap::bootstrap_habits))
+        .route("/api/v1/bootstrap/pomodoro", get(routes::bootstrap::bootstrap_pomodoro))
         .route("/api/v1/sync/push", post(routes::sync::sync_push))
         .route("/api/v1/sync/pull", get(routes::sync::sync_pull))
         .layer(CompressionLayer::new())
@@ -191,5 +194,47 @@ mod tests {
 
         // Auth succeeded; returns 503 only because test_state has no DATABASE_URL configured
         assert_eq!(res.status(), StatusCode::SERVICE_UNAVAILABLE);
+    }
+
+    #[tokio::test]
+    async fn phase3_bootstrap_routes_require_jwt_and_pass_valid_auth() {
+        let state = test_state();
+        let secret = state.config.supabase_jwt_secret.clone().unwrap();
+        let claims = auth::SupabaseClaims {
+            sub: Uuid::new_v4().to_string(),
+            email: Some("jev@kayden.base".to_string()),
+            role: Some("authenticated".to_string()),
+            exp: (chrono::Utc::now().timestamp() + 3600) as usize,
+        };
+        let token = encode(
+            &Header::default(),
+            &claims,
+            &EncodingKey::from_secret(secret.as_bytes()),
+        )
+        .unwrap();
+
+        for path in [
+            "/api/v1/bootstrap/notes",
+            "/api/v1/bootstrap/habits?include_archived=true",
+            "/api/v1/bootstrap/pomodoro",
+        ] {
+            let unauth_res = build_router(test_state())
+                .oneshot(Request::builder().uri(path).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(unauth_res.status(), StatusCode::UNAUTHORIZED, "path={path}");
+
+            let auth_res = build_router(test_state())
+                .oneshot(
+                    Request::builder()
+                        .uri(path)
+                        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(auth_res.status(), StatusCode::SERVICE_UNAVAILABLE, "path={path}");
+        }
     }
 }

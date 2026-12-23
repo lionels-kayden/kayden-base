@@ -6,13 +6,15 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use kayden_sync_core::{
-    merge_entity_fields, HlcTimestamp, PullResponse, PushMutationOutcome, PushMutationStatus,
-    PushRequest, PushResponse, SyncDeltaEvent, SyncEntityType, SyncOp,
+    check_note_conflict, merge_entity_fields, HlcTimestamp, NoteConflictOutcome, PullResponse,
+    PushMutationOutcome, PushMutationStatus, PushRequest, PushResponse, SyncDeltaEvent,
+    SyncEntityType, SyncOp,
 };
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use sqlx::{PgPool, Row};
 use std::collections::BTreeMap;
+use uuid::Uuid;
 
 use crate::{auth::AuthUser, AppState};
 
@@ -123,6 +125,157 @@ pub async fn sync_push(
         }
 
         let is_delete = matches!(mutation.op, SyncOp::Delete);
+
+        // 3a. Append-only Finance Ledger guard: core accounting fields are immutable after insert.
+        if mutation.entity_type.is_append_only_ledger() && matches!(mutation.op, SyncOp::Upsert) {
+            let already_exists = current_clocks.contains_key("amount");
+            let touches_immutable = mutation.fields.contains_key("amount")
+                || mutation.fields.contains_key("wallet_id")
+                || mutation.fields.contains_key("type");
+            if already_exists && touches_immutable {
+                outcomes.push(PushMutationOutcome {
+                    mutation_id: mutation.mutation_id,
+                    status: PushMutationStatus::Rejected,
+                    server_seq: None,
+                    conflict_copy_id: None,
+                    error: Some(
+                        "Transactions are append-only: create a reversal/adjustment entry or delete tombstone instead of mutating amount, wallet_id, or type."
+                            .to_string(),
+                    ),
+                });
+                continue;
+            }
+        }
+
+        // 3b. Optimistic Version Check + Conflict Copy for Notes & opaque E2E VaultItems.
+        if mutation.entity_type.requires_conflict_copy() && matches!(mutation.op, SyncOp::Upsert) {
+            let server_version: u32 = current_clocks
+                .get("__version")
+                .and_then(|v| v.parse::<u32>().ok())
+                .unwrap_or(0);
+
+            if server_version > 0 && mutation.base_version.is_some_and(|bv| bv < server_version) {
+                let base_ver = mutation.base_version.unwrap_or(0);
+                let local_title = mutation
+                    .fields
+                    .get("title")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Bản ghi");
+                // For VaultItems, content stays opaque ciphertext — never decrypted or inspected.
+                let content_key = if matches!(mutation.entity_type, SyncEntityType::VaultItems) {
+                    "encrypted_payload"
+                } else {
+                    "content"
+                };
+                let local_content = mutation
+                    .fields
+                    .get(content_key)
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                let ts_label = Utc::now().format("%Y-%m-%d %H:%M").to_string();
+
+                let copy_title = match check_note_conflict(
+                    base_ver,
+                    server_version,
+                    local_title,
+                    local_content,
+                    "",
+                    "__server_version_mismatch__",
+                    &req.device_id,
+                    &ts_label,
+                ) {
+                    NoteConflictOutcome::ConflictCopy { copy_title, .. } => copy_title,
+                    NoteConflictOutcome::NoConflict { .. } => {
+                        format!("{local_title} (Xung đột - {} {ts_label})", req.device_id)
+                    }
+                };
+
+                let conflict_copy_id = Uuid::now_v7().to_string();
+                let mut conflict_fields = mutation.fields.clone();
+                conflict_fields.insert("title".to_string(), Value::String(copy_title.clone()));
+                conflict_fields.insert(
+                    "conflict_of".to_string(),
+                    Value::String(mutation.entity_id.clone()),
+                );
+                let local_snapshot = Value::Object(conflict_fields.clone());
+                let server_snapshot = json!({
+                    "entity_type": mutation.entity_type.as_str(),
+                    "entity_id": mutation.entity_id,
+                    "server_version": server_version,
+                });
+
+                sqlx::query(
+                    "INSERT INTO public.sync_conflicts (user_id, entity_type, entity_id, device_id, base_version, server_version, local_snapshot, server_snapshot)
+                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+                )
+                .bind(auth.user_id)
+                .bind(mutation.entity_type.as_str())
+                .bind(&mutation.entity_id)
+                .bind(&req.device_id)
+                .bind(base_ver as i32)
+                .bind(server_version as i32)
+                .bind(&local_snapshot)
+                .bind(&server_snapshot)
+                .execute(&mut *tx)
+                .await
+                .map_err(db_error)?;
+
+                let seq: i64 = sqlx::query_scalar(
+                    "INSERT INTO public.sync_change_log (user_id, origin_device_id, entity_type, entity_id, op, fields_json, hlc, deleted_at)
+                     VALUES ($1, $2, $3, $4, 'conflict_copy', $5, $6, NULL)
+                     RETURNING seq",
+                )
+                .bind(auth.user_id)
+                .bind(&req.device_id)
+                .bind(mutation.entity_type.as_str())
+                .bind(&conflict_copy_id)
+                .bind(&local_snapshot)
+                .bind(&mutation.hlc)
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(db_error)?;
+
+                sqlx::query(
+                    "INSERT INTO public.sync_processed_mutations (user_id, mutation_id, server_seq)
+                     VALUES ($1, $2, $3)",
+                )
+                .bind(auth.user_id)
+                .bind(mutation.mutation_id)
+                .bind(seq)
+                .execute(&mut *tx)
+                .await
+                .map_err(db_error)?;
+
+                if seq > max_seq {
+                    max_seq = seq;
+                }
+
+                outcomes.push(PushMutationOutcome {
+                    mutation_id: mutation.mutation_id,
+                    status: PushMutationStatus::ConflictCopy,
+                    server_seq: Some(seq),
+                    conflict_copy_id: Some(conflict_copy_id),
+                    error: None,
+                });
+                continue;
+            }
+
+            let next_version = server_version.saturating_add(1).to_string();
+            sqlx::query(
+                "INSERT INTO public.sync_field_clocks (user_id, entity_type, entity_id, field_name, hlc, updated_at)
+                 VALUES ($1, $2, $3, '__version', $4, NOW())
+                 ON CONFLICT (user_id, entity_type, entity_id, field_name)
+                 DO UPDATE SET hlc = EXCLUDED.hlc, updated_at = NOW()",
+            )
+            .bind(auth.user_id)
+            .bind(mutation.entity_type.as_str())
+            .bind(&mutation.entity_id)
+            .bind(next_version)
+            .execute(&mut *tx)
+            .await
+            .map_err(db_error)?;
+        }
+
         let merged = merge_entity_fields(
             &Map::new(),
             &current_clocks,

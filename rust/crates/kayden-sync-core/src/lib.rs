@@ -194,4 +194,31 @@ mod tests {
         assert_eq!(bal_a, 870_000);
         assert_eq!(bal_a, bal_b);
     }
+
+    #[test]
+    fn sync_entity_type_round_trip_and_policies() {
+        let all = [
+            SyncEntityType::Projects,
+            SyncEntityType::Boards,
+            SyncEntityType::Lists,
+            SyncEntityType::Cards,
+            SyncEntityType::Tasks,
+            SyncEntityType::CalendarEvents,
+            SyncEntityType::Notes,
+            SyncEntityType::Notebooks,
+            SyncEntityType::Habits,
+            SyncEntityType::HabitLogs,
+            SyncEntityType::Wallets,
+            SyncEntityType::Transactions,
+            SyncEntityType::VaultItems,
+        ];
+        for et in all {
+            assert_eq!(SyncEntityType::parse_name(et.as_str()), Some(et));
+        }
+        assert!(SyncEntityType::Notes.requires_conflict_copy());
+        assert!(SyncEntityType::VaultItems.requires_conflict_copy());
+        assert!(!SyncEntityType::Tasks.requires_conflict_copy());
+        assert!(SyncEntityType::Transactions.is_append_only_ledger());
+        assert!(!SyncEntityType::Wallets.is_append_only_ledger());
+    }
 }

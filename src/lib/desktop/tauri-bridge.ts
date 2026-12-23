@@ -1,3 +1,5 @@
+import type { RustPullResponse, RustSyncMutation } from "@/lib/rust-api/client";
+
 export interface WorkspaceDesktopInfo {
   platform: "windows" | "macos" | "linux";
   version: string;
@@ -20,6 +22,16 @@ export interface LocalSqliteEntity {
   version: number;
   deleted_at?: string | null;
   updated_hlc: string;
+}
+
+export interface LocalSqliteConflict {
+  id: string;
+  entity_type: string;
+  entity_id: string;
+  copy_title: string;
+  local_payload: Record<string, unknown>;
+  server_payload: Record<string, unknown>;
+  created_at_ms: number;
 }
 
 interface TauriInternals {
@@ -107,4 +119,64 @@ export async function invokeLocalDeleteEntity(
     entityId,
   });
   return res !== undefined;
+}
+
+export async function invokeLocalPendingOutbox(
+  limit = 100
+): Promise<RustSyncMutation[] | null> {
+  return invokeTauri<RustSyncMutation[]>("local_pending_outbox", { limit });
+}
+
+export async function invokeLocalAckPushed(
+  mutationIds: string[],
+  newServerSeq: number
+): Promise<boolean> {
+  if (typeof window === "undefined") return false;
+  const invoke = (window as DesktopWindow).__TAURI_INTERNALS__?.invoke;
+  if (typeof invoke !== "function") return false;
+  try {
+    await invoke<null>("local_ack_pushed_mutations", {
+      mutationIds,
+      newServerSeq,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function invokeLocalApplyPullDeltas(
+  deltas: RustPullResponse["deltas"],
+  newServerSeq: number
+): Promise<number | null> {
+  return invokeTauri<number>("local_apply_pull_deltas", {
+    deltas,
+    newServerSeq,
+  });
+}
+
+export async function invokeLocalListConflicts(): Promise<LocalSqliteConflict[] | null> {
+  return invokeTauri<LocalSqliteConflict[]>("local_list_conflicts");
+}
+
+export async function invokeLocalRecordConflict(params: {
+  id: string;
+  entityType: string;
+  entityId: string;
+  copyTitle: string;
+  localPayload: Record<string, unknown>;
+  serverPayload: Record<string, unknown>;
+}): Promise<LocalSqliteConflict | null> {
+  return invokeTauri<LocalSqliteConflict>("local_record_conflict", params);
+}
+
+export async function invokeLocalResolveConflict(
+  conflictId: string,
+  resolution: "keep_server" | "keep_local" | "keep_both"
+): Promise<boolean> {
+  const res = await invokeTauri<boolean>("local_resolve_conflict", {
+    conflictId,
+    resolution,
+  });
+  return Boolean(res);
 }

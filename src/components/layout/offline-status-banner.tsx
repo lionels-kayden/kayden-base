@@ -11,6 +11,12 @@ import {
   useConnectivityStore,
   subscribeConnectivity,
 } from "@/lib/offline/use-connectivity-store";
+import {
+  startLocalFirstSyncEngine,
+  subscribeLocalFirstSyncStatus,
+  runLocalFirstSyncCycle,
+  type LocalFirstSyncSnapshot,
+} from "@/lib/rust-api/local-first-sync";
 import { isLocalDemoMode } from "@/lib/demo-mode";
 import { toast } from "sonner";
 
@@ -21,15 +27,34 @@ export function OfflineStatusBanner() {
   const failedCount = useConnectivityStore((s) => s.failedCount);
   const refreshCounts = useConnectivityStore((s) => s.refreshCounts);
   const [isSyncing, setIsSyncing] = React.useState(false);
+  const [sqliteSync, setSqliteSync] = React.useState<LocalFirstSyncSnapshot>({
+    enabled: false,
+    syncing: false,
+    pendingOutbox: 0,
+    conflictCount: 0,
+    lastServerSeq: 0,
+    lastSyncedAt: null,
+    lastError: null,
+  });
 
   React.useEffect(() => {
-    return subscribeConnectivity();
+    const unsubConnectivity = subscribeConnectivity();
+    const unsubSqlite = subscribeLocalFirstSyncStatus(setSqliteSync);
+    const stopEngine = startLocalFirstSyncEngine();
+    return () => {
+      unsubConnectivity();
+      unsubSqlite();
+      stopEngine();
+    };
   }, []);
+
+  const totalPending = pendingCount + (sqliteSync.enabled ? sqliteSync.pendingOutbox : 0);
+  const totalConflicts = sqliteSync.enabled ? sqliteSync.conflictCount : 0;
 
   // Never show stale remote sync errors in Local Demo Mode
   if (isDemo) {
     if (isOnline) return null;
-  } else if (isOnline && failedCount === 0 && pendingCount === 0) {
+  } else if (isOnline && failedCount === 0 && totalPending === 0 && totalConflicts === 0) {
     return null;
   }
 
@@ -37,6 +62,10 @@ export function OfflineStatusBanner() {
     if (isSyncing || isDemo) return;
     setIsSyncing(true);
     try {
+      const sqlitePromise = sqliteSync.enabled
+        ? runLocalFirstSyncCycle()
+        : Promise.resolve(null);
+
       if (failedCount > 0) {
         const res = await retryFailedSyncItems();
         if (res.failed > 0) {
@@ -47,11 +76,23 @@ export function OfflineStatusBanner() {
           toast.info(`Đã đưa ${res.retried} thay đổi vào hàng đợi đồng bộ.`);
         }
       } else if (isOnline) {
-        const res = await flushSyncQueue();
-        if (res.failed > 0) {
-          toast.warning(`Đồng bộ xong ${res.succeeded} mục, còn ${res.failed} mục chưa thành công.`);
-        } else if (res.succeeded > 0) {
-          toast.success(`Đã đồng bộ ${res.succeeded} thay đổi ngoại tuyến.`);
+        const [queueRes, sqliteRes] = await Promise.all([
+          pendingCount > 0 ? flushSyncQueue() : Promise.resolve({ succeeded: 0, failed: 0 }),
+          sqlitePromise,
+        ]);
+        if (queueRes.failed > 0 || sqliteRes?.error) {
+          toast.warning(
+            sqliteRes?.error ||
+              `Đồng bộ xong ${queueRes.succeeded} mục, còn ${queueRes.failed} mục chưa thành công.`
+          );
+        } else if (queueRes.succeeded > 0 || (sqliteRes && (sqliteRes.pushed > 0 || sqliteRes.pulled > 0))) {
+          const sqliteNote =
+            sqliteRes && (sqliteRes.pushed > 0 || sqliteRes.pulled > 0)
+              ? ` • SQLite: ↑${sqliteRes.pushed} ↓${sqliteRes.pulled}`
+              : "";
+          toast.success(
+            `Đã đồng bộ ${queueRes.succeeded} thay đổi ngoại tuyến${sqliteNote}.`
+          );
         } else {
           toast.info("Không còn thay đổi nào cần đồng bộ thêm.");
         }
@@ -62,17 +103,19 @@ export function OfflineStatusBanner() {
     }
   };
 
+  const hasErrorOrConflict = !isDemo && (failedCount > 0 || totalConflicts > 0);
+
   return (
     <div
       role="status"
       className={
-        failedCount > 0 && !isDemo
+        hasErrorOrConflict
           ? "px-3 sm:px-4 py-2 border-b border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300 flex items-center justify-between gap-2 text-xs shrink-0"
           : "px-3 sm:px-4 py-2 border-b border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300 flex items-center justify-between gap-2 text-xs shrink-0"
       }
     >
       <div className="flex items-center gap-2 min-w-0">
-        {failedCount > 0 && !isDemo ? (
+        {hasErrorOrConflict ? (
           <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
         ) : (
           <WifiOff className="h-3.5 w-3.5 shrink-0" />
@@ -80,24 +123,26 @@ export function OfflineStatusBanner() {
         <span className="truncate font-medium">
           {failedCount > 0 && !isDemo
             ? `Có ${failedCount} thay đổi đồng bộ thất bại.`
-            : pendingCount > 0 && !isDemo
-              ? isOnline
-                ? `Đang có ${pendingCount} thay đổi cục bộ chờ đồng bộ lên máy chủ.`
-                : `Đang ngoại tuyến • ${pendingCount} thay đổi đang lưu tạm trong máy.`
-              : "Đang làm việc ngoại tuyến (Offline Mode)."}
+            : totalConflicts > 0 && !isDemo
+              ? `Phát hiện ${totalConflicts} bản sao xung đột cần xem lại (không mất dữ liệu).`
+              : totalPending > 0 && !isDemo
+                ? isOnline
+                  ? `Đang có ${totalPending} thay đổi cục bộ chờ đồng bộ lên máy chủ.`
+                  : `Đang ngoại tuyến • ${totalPending} thay đổi đang lưu tạm trong máy.`
+                : "Đang làm việc ngoại tuyến (Offline Mode)."}
         </span>
       </div>
 
-      {isOnline && !isDemo && (failedCount > 0 || pendingCount > 0) && (
+      {isOnline && !isDemo && (failedCount > 0 || totalPending > 0) && (
         <Button
           type="button"
           size="sm"
           variant="outline"
-          disabled={isSyncing}
+          disabled={isSyncing || sqliteSync.syncing}
           onClick={handleAction}
           className="h-7 px-2.5 text-[11px] gap-1 shrink-0 bg-background/80"
         >
-          <RefreshCw className={`h-3 w-3 ${isSyncing ? "animate-spin" : ""}`} />
+          <RefreshCw className={`h-3 w-3 ${isSyncing || sqliteSync.syncing ? "animate-spin" : ""}`} />
           <span>{failedCount > 0 ? "Thử lại" : "Đồng bộ ngay"}</span>
         </Button>
       )}

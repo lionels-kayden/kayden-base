@@ -42,6 +42,7 @@ import {
   getPomodoroBootstrapAction,
   type PomodoroBootstrapPayload,
 } from "@/features/workspace/bootstrap-actions";
+import { fetchRustBootstrapWithFallback } from "@/lib/rust-api/client";
 import {
   saveFocusSettingsAction,
   logFocusSessionAction,
@@ -684,7 +685,10 @@ function PomodoroStudioContent() {
           setAnalyticsData(cachedAnalytics);
         }
 
-        const res = await getPomodoroBootstrapAction();
+        const res = await fetchRustBootstrapWithFallback<PomodoroBootstrapPayload>(
+          "/api/v1/bootstrap/pomodoro",
+          () => getPomodoroBootstrapAction()
+        );
         if (!isMounted) return;
 
         if (res.success && res.data) {

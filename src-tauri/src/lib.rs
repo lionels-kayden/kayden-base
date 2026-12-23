@@ -1,5 +1,5 @@
-use kayden_sqlite::{LocalDatabase, LocalDbStatus, LocalEntityRecord};
-use kayden_sync_core::SyncEntityType;
+use kayden_sqlite::{LocalConflictRecord, LocalDatabase, LocalDbStatus, LocalEntityRecord};
+use kayden_sync_core::{SyncDeltaEvent, SyncEntityType, SyncMutation};
 use serde_json::{Map, Value};
 use std::sync::{Arc, Mutex};
 use tauri::{
@@ -79,6 +79,101 @@ fn local_delete_entity(
         .map_err(|_| "Offline SQLite lock poisoned.".to_string())?;
     guard
         .delete_local_entity(et, &entity_id)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn local_pending_outbox(
+    state: State<'_, OfflineDbState>,
+    limit: Option<usize>,
+) -> Result<Vec<SyncMutation>, String> {
+    let guard = state
+        .db
+        .lock()
+        .map_err(|_| "Offline SQLite lock poisoned.".to_string())?;
+    guard
+        .pending_outbox_batch(limit.unwrap_or(100).clamp(1, 500))
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn local_ack_pushed_mutations(
+    state: State<'_, OfflineDbState>,
+    mutation_ids: Vec<String>,
+    new_server_seq: i64,
+) -> Result<(), String> {
+    let parsed_ids: Vec<_> = mutation_ids
+        .iter()
+        .filter_map(|raw| raw.parse().ok())
+        .collect();
+    let mut guard = state
+        .db
+        .lock()
+        .map_err(|_| "Offline SQLite lock poisoned.".to_string())?;
+    guard
+        .acknowledge_pushed_mutations(&parsed_ids, new_server_seq)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn local_apply_pull_deltas(
+    state: State<'_, OfflineDbState>,
+    deltas: Vec<SyncDeltaEvent>,
+    new_server_seq: i64,
+) -> Result<usize, String> {
+    let mut guard = state
+        .db
+        .lock()
+        .map_err(|_| "Offline SQLite lock poisoned.".to_string())?;
+    guard
+        .apply_pull_deltas(&deltas, new_server_seq)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn local_list_conflicts(
+    state: State<'_, OfflineDbState>,
+) -> Result<Vec<LocalConflictRecord>, String> {
+    let guard = state
+        .db
+        .lock()
+        .map_err(|_| "Offline SQLite lock poisoned.".to_string())?;
+    guard.list_conflicts().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn local_record_conflict(
+    state: State<'_, OfflineDbState>,
+    id: String,
+    entity_type: String,
+    entity_id: String,
+    copy_title: String,
+    local_payload: Value,
+    server_payload: Value,
+) -> Result<LocalConflictRecord, String> {
+    let et = SyncEntityType::parse_name(&entity_type)
+        .ok_or_else(|| format!("Unsupported entity type: {entity_type}"))?;
+    let mut guard = state
+        .db
+        .lock()
+        .map_err(|_| "Offline SQLite lock poisoned.".to_string())?;
+    guard
+        .record_local_conflict(&id, et, &entity_id, &copy_title, &local_payload, &server_payload)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn local_resolve_conflict(
+    state: State<'_, OfflineDbState>,
+    conflict_id: String,
+    resolution: String,
+) -> Result<bool, String> {
+    let mut guard = state
+        .db
+        .lock()
+        .map_err(|_| "Offline SQLite lock poisoned.".to_string())?;
+    guard
+        .resolve_conflict(&conflict_id, &resolution)
         .map_err(|e| e.to_string())
 }
 
@@ -303,7 +398,13 @@ pub fn run() {
             local_db_status,
             local_list_entities,
             local_upsert_entity,
-            local_delete_entity
+            local_delete_entity,
+            local_pending_outbox,
+            local_ack_pushed_mutations,
+            local_apply_pull_deltas,
+            local_list_conflicts,
+            local_record_conflict,
+            local_resolve_conflict
         ])
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
             restore_and_focus_main(app);

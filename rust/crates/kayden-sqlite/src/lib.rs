@@ -24,6 +24,20 @@ pub enum LocalDbError {
 
     #[error("Unsupported entity type: {0}")]
     InvalidEntityType(String),
+
+    #[error("Unsupported conflict resolution: {0}")]
+    InvalidResolution(String),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LocalConflictRecord {
+    pub id: String,
+    pub entity_type: String,
+    pub entity_id: String,
+    pub copy_title: String,
+    pub local_payload: Value,
+    pub server_payload: Value,
+    pub created_at_ms: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -557,6 +571,140 @@ impl LocalDatabase {
             entity_counts,
         })
     }
+
+    pub fn record_local_conflict(
+        &mut self,
+        id: &str,
+        entity_type: SyncEntityType,
+        entity_id: &str,
+        copy_title: &str,
+        local_payload: &Value,
+        server_payload: &Value,
+    ) -> Result<LocalConflictRecord, LocalDbError> {
+        let now_ms = Self::now_ms() as i64;
+        let et = entity_type.as_str();
+        let local_raw = serde_json::to_string(local_payload)?;
+        let server_raw = serde_json::to_string(server_payload)?;
+
+        self.conn.execute(
+            "INSERT INTO local_conflicts (id, entity_type, entity_id, copy_title, local_payload_json, server_payload_json, created_at_ms)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+             ON CONFLICT(id) DO UPDATE SET
+               copy_title = excluded.copy_title,
+               local_payload_json = excluded.local_payload_json,
+               server_payload_json = excluded.server_payload_json,
+               created_at_ms = excluded.created_at_ms",
+            params![id, et, entity_id, copy_title, local_raw, server_raw, now_ms],
+        )?;
+
+        Ok(LocalConflictRecord {
+            id: id.to_string(),
+            entity_type: et.to_string(),
+            entity_id: entity_id.to_string(),
+            copy_title: copy_title.to_string(),
+            local_payload: local_payload.clone(),
+            server_payload: server_payload.clone(),
+            created_at_ms: now_ms,
+        })
+    }
+
+    pub fn list_conflicts(&self) -> Result<Vec<LocalConflictRecord>, LocalDbError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, entity_type, entity_id, copy_title, local_payload_json, server_payload_json, created_at_ms
+             FROM local_conflicts
+             ORDER BY created_at_ms DESC",
+        )?;
+
+        let rows = stmt.query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, String>(3)?,
+                row.get::<_, String>(4)?,
+                row.get::<_, String>(5)?,
+                row.get::<_, i64>(6)?,
+            ))
+        })?;
+
+        let mut results = Vec::new();
+        for row in rows {
+            let (id, entity_type, entity_id, copy_title, local_raw, server_raw, created_at_ms) = row?;
+            let local_payload: Value =
+                serde_json::from_str(&local_raw).unwrap_or(Value::Object(Map::new()));
+            let server_payload: Value =
+                serde_json::from_str(&server_raw).unwrap_or(Value::Object(Map::new()));
+            results.push(LocalConflictRecord {
+                id,
+                entity_type,
+                entity_id,
+                copy_title,
+                local_payload,
+                server_payload,
+                created_at_ms,
+            });
+        }
+        Ok(results)
+    }
+
+    pub fn resolve_conflict(
+        &mut self,
+        conflict_id: &str,
+        resolution: &str,
+    ) -> Result<bool, LocalDbError> {
+        let row: Option<(String, String, String, String)> = self
+            .conn
+            .query_row(
+                "SELECT entity_type, entity_id, copy_title, local_payload_json
+                 FROM local_conflicts
+                 WHERE id = ?1",
+                params![conflict_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .optional()?;
+
+        let Some((et_raw, entity_id, copy_title, local_raw)) = row else {
+            return Ok(false);
+        };
+
+        let entity_type = SyncEntityType::parse_name(&et_raw)
+            .ok_or_else(|| LocalDbError::InvalidEntityType(et_raw.clone()))?;
+
+        match resolution {
+            "keep_server" => {
+                self.conn.execute(
+                    "DELETE FROM local_conflicts WHERE id = ?1",
+                    params![conflict_id],
+                )?;
+                Ok(true)
+            }
+            "keep_local" => {
+                let mut local_map: Map<String, Value> =
+                    serde_json::from_str(&local_raw).unwrap_or_default();
+                local_map.remove("id");
+                self.upsert_local_entity(entity_type, &entity_id, &local_map, None)?;
+                self.conn.execute(
+                    "DELETE FROM local_conflicts WHERE id = ?1",
+                    params![conflict_id],
+                )?;
+                Ok(true)
+            }
+            "keep_both" => {
+                let mut copy_map: Map<String, Value> =
+                    serde_json::from_str(&local_raw).unwrap_or_default();
+                copy_map.remove("id");
+                copy_map.insert("title".to_string(), Value::String(copy_title));
+                let copy_id = Uuid::now_v7().to_string();
+                self.upsert_local_entity(entity_type, &copy_id, &copy_map, None)?;
+                self.conn.execute(
+                    "DELETE FROM local_conflicts WHERE id = ?1",
+                    params![conflict_id],
+                )?;
+                Ok(true)
+            }
+            other => Err(LocalDbError::InvalidResolution(other.to_string())),
+        }
+    }
 }
 
 fn load_field_clocks(
@@ -718,5 +866,58 @@ mod tests {
         db.apply_pull_deltas(&[older_remote], 1).unwrap();
         let cur = &db.list_entities(SyncEntityType::Tasks).unwrap()[0];
         assert_eq!(cur.payload["title"], json!("Fresh local edit"));
+    }
+
+    #[test]
+    fn record_and_resolve_conflict_keep_both_preserves_copy() {
+        let mut db = LocalDatabase::open_in_memory(Some("pc_win")).unwrap();
+        let local_payload = json!({ "title": "My Note", "content": "Offline draft" });
+        let server_payload = json!({ "title": "My Note", "content": "Cloud draft" });
+
+        db.record_local_conflict(
+            "cf-1",
+            SyncEntityType::Notes,
+            "note-1",
+            "My Note (Xung đột - pc_win)",
+            &local_payload,
+            &server_payload,
+        )
+        .unwrap();
+
+        let conflicts = db.list_conflicts().unwrap();
+        assert_eq!(conflicts.len(), 1);
+        assert_eq!(db.status().unwrap().conflict_count, 1);
+
+        let resolved = db.resolve_conflict("cf-1", "keep_both").unwrap();
+        assert!(resolved);
+        assert_eq!(db.list_conflicts().unwrap().len(), 0);
+
+        let notes = db.list_entities(SyncEntityType::Notes).unwrap();
+        assert_eq!(notes.len(), 1);
+        assert_eq!(notes[0].payload["title"], json!("My Note (Xung đột - pc_win)"));
+        assert_eq!(notes[0].payload["content"], json!("Offline draft"));
+        assert_eq!(db.pending_outbox_batch(10).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn vault_items_and_transactions_round_trip_in_sqlite() {
+        let mut db = LocalDatabase::open_in_memory(Some("pc_win")).unwrap();
+
+        let mut vault_fields = Map::new();
+        vault_fields.insert("title".into(), json!("GitHub Token"));
+        vault_fields.insert("encrypted_payload".into(), json!("ciphertext:v1:abc"));
+        db.upsert_local_entity(SyncEntityType::VaultItems, "v-1", &vault_fields, Some(1))
+            .unwrap();
+
+        let mut tx_fields = Map::new();
+        tx_fields.insert("type".into(), json!("expense"));
+        tx_fields.insert("amount".into(), json!(45000));
+        tx_fields.insert("wallet_id".into(), json!("w-1"));
+        db.upsert_local_entity(SyncEntityType::Transactions, "tx-1", &tx_fields, None)
+            .unwrap();
+
+        assert_eq!(db.list_entities(SyncEntityType::VaultItems).unwrap().len(), 1);
+        assert_eq!(db.list_entities(SyncEntityType::Transactions).unwrap().len(), 1);
+        assert_eq!(db.pending_outbox_batch(10).unwrap().len(), 2);
     }
 }

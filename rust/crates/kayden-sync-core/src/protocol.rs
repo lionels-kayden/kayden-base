@@ -12,6 +12,12 @@ pub enum SyncEntityType {
     Tasks,
     CalendarEvents,
     Notes,
+    Notebooks,
+    Habits,
+    HabitLogs,
+    Wallets,
+    Transactions,
+    VaultItems,
 }
 
 impl SyncEntityType {
@@ -24,6 +30,12 @@ impl SyncEntityType {
             Self::Tasks => "tasks",
             Self::CalendarEvents => "calendar_events",
             Self::Notes => "notes",
+            Self::Notebooks => "notebooks",
+            Self::Habits => "habits",
+            Self::HabitLogs => "habit_logs",
+            Self::Wallets => "wallets",
+            Self::Transactions => "transactions",
+            Self::VaultItems => "vault_items",
         }
     }
 
@@ -36,8 +48,24 @@ impl SyncEntityType {
             "tasks" => Some(Self::Tasks),
             "calendar_events" => Some(Self::CalendarEvents),
             "notes" => Some(Self::Notes),
+            "notebooks" => Some(Self::Notebooks),
+            "habits" => Some(Self::Habits),
+            "habit_logs" => Some(Self::HabitLogs),
+            "wallets" => Some(Self::Wallets),
+            "transactions" => Some(Self::Transactions),
+            "vault_items" => Some(Self::VaultItems),
             _ => None,
         }
+    }
+
+    /// Entities that use Optimistic Version Check + Conflict Copy instead of silent LWW overwrite.
+    pub fn requires_conflict_copy(&self) -> bool {
+        matches!(self, Self::Notes | Self::VaultItems)
+    }
+
+    /// Append-only ledger entities where core accounting amounts must never be mutated in-place.
+    pub fn is_append_only_ledger(&self) -> bool {
+        matches!(self, Self::Transactions)
     }
 }
 

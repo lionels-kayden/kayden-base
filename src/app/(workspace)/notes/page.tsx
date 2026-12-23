@@ -20,6 +20,7 @@ import {
   getNotesBootstrapAction,
   type NotesBootstrapPayload,
 } from "@/features/workspace/bootstrap-actions";
+import { fetchRustBootstrapWithFallback } from "@/lib/rust-api/client";
 import { createPersonalTaskAction } from "@/features/calendar/actions";
 import {
   NotesNavigationRail,
@@ -237,7 +238,10 @@ function NotesPageContent() {
     let cancelled = false;
     async function loadNotesBootstrap() {
       try {
-        const res = await getNotesBootstrapAction();
+        const res = await fetchRustBootstrapWithFallback<NotesBootstrapPayload>(
+          "/api/v1/bootstrap/notes",
+          () => getNotesBootstrapAction()
+        );
         if (cancelled) return;
         if (res.success && res.data) {
           const d = res.data;

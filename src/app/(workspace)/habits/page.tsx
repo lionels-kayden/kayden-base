@@ -12,6 +12,7 @@ import {
   setWorkspaceCache,
 } from "@/lib/cache/workspace-cache";
 import { isLocalDemoMode } from "@/lib/demo-mode";
+import { fetchRustBootstrapWithFallback } from "@/lib/rust-api/client";
 import { useAuthUser } from "@/features/auth/hooks/use-auth-user";
 import { enqueueOfflineMutation } from "@/lib/offline/sync-engine";
 import { Button } from "@/components/ui/button";
@@ -117,13 +118,48 @@ export default function DailyHabitsPage() {
 
     async function loadHabits() {
       try {
-        const habitsRes = await getHabitsAction(true);
-        if (habitsRes.success) {
-          const next = habitsRes.habits || [];
+        const res = await fetchRustBootstrapWithFallback<{
+          habits: Array<HabitWithLogs>;
+          todayStr: string;
+        }>(
+          "/api/v1/bootstrap/habits?include_archived=true",
+          async () => {
+            const actionRes = await getHabitsAction(true);
+            if (!actionRes.success) {
+              return { success: false, error: actionRes.error };
+            }
+            return {
+              success: true,
+              data: {
+                habits: actionRes.habits || [],
+                todayStr: format(new Date(), "yyyy-MM-dd"),
+              },
+            };
+          }
+        );
+        if (res.success && res.data) {
+          const next: HabitWithLogs[] =
+            res.source === "rust"
+              ? res.data.habits.map((h) => {
+                  const logs = Array.isArray(h.logs) ? h.logs : [];
+                  const stats = recomputeHabitStats(
+                    logs,
+                    h.target_count,
+                    h.best_streak || 0,
+                    res.data!.todayStr,
+                    h.frequency
+                  );
+                  return {
+                    ...h,
+                    logs,
+                    ...stats,
+                  };
+                })
+              : res.data.habits;
           setProdHabits(next);
           setWorkspaceCache<HabitWithLogs[]>(user?.id, "habits", next);
-        } else if (habitsRes.error) {
-          toast.error(habitsRes.error);
+        } else if (res.error) {
+          toast.error(res.error);
         }
       } catch {
         toast.error("Không thể tải danh sách thói quen.");

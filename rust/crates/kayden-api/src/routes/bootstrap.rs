@@ -24,6 +24,11 @@ pub struct CalendarQuery {
     pub end: Option<String>,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct HabitsQuery {
+    pub include_archived: Option<bool>,
+}
+
 fn require_pool(state: &AppState) -> Result<&PgPool, Response> {
     state.db.as_ref().ok_or_else(|| {
         (
@@ -531,6 +536,334 @@ pub async fn bootstrap_calendar(
             "cards": cards,
             "events": events.unwrap_or_else(|| json!([])),
             "focusSessions": focus_sessions.unwrap_or_else(|| json!([])),
+        }
+    })))
+}
+
+async fn query_accessible_cards_filtered(
+    pool: &PgPool,
+    user_id: Uuid,
+    include_completed: bool,
+) -> Result<Value, sqlx::Error> {
+    let val: Option<Value> = sqlx::query_scalar(
+        "SELECT COALESCE(
+            jsonb_agg(
+                to_jsonb(c) || jsonb_build_object(
+                    'checklists', cl.items,
+                    'checklist_total', cl.total_count,
+                    'checklist_completed', cl.completed_count
+                )
+                ORDER BY c.due_date ASC NULLS LAST
+            ),
+            '[]'::jsonb
+        )
+        FROM public.cards c
+        LEFT JOIN LATERAL (
+            SELECT
+                COALESCE(jsonb_agg(to_jsonb(cc) ORDER BY cc.position ASC), '[]'::jsonb) AS items,
+                COUNT(*)::bigint AS total_count,
+                COUNT(*) FILTER (WHERE cc.is_completed = TRUE)::bigint AS completed_count
+            FROM public.card_checklists cc
+            WHERE cc.card_id = c.id
+        ) cl ON TRUE
+        WHERE ($2 OR c.is_completed = FALSE)
+          AND (
+              c.creator_id = $1
+              OR c.project_id IN (
+                  SELECT pm.project_id FROM public.project_members pm WHERE pm.user_id = $1
+                  UNION
+                  SELECT p.id FROM public.projects p WHERE p.owner_id = $1 AND p.is_archived = FALSE
+              )
+              OR c.id IN (
+                  SELECT ca.card_id FROM public.card_assignees ca WHERE ca.user_id = $1
+              )
+          )",
+    )
+    .bind(user_id)
+    .bind(include_completed)
+    .fetch_one(pool)
+    .await?;
+    Ok(val.unwrap_or_else(|| json!([])))
+}
+
+/// GET /api/v1/bootstrap/notes — exact match for NotesBootstrapPayload.
+/// Strips the heavy 1536-dim pgvector embedding from every note row.
+pub async fn bootstrap_notes(
+    auth: AuthUser,
+    State(state): State<AppState>,
+) -> Result<Json<Value>, Response> {
+    let pool = require_pool(&state)?;
+    let user_id = auth.user_id;
+
+    let (notebooks, notes, linked_projects, linked_cards, linked_contacts) = tokio::try_join!(
+        query_json_array(
+            pool,
+            "SELECT COALESCE(
+                jsonb_agg(
+                    to_jsonb(nb) || jsonb_build_object(
+                        'notes_count',
+                        COALESCE((
+                            SELECT COUNT(*)::bigint
+                            FROM public.notes nn
+                            WHERE nn.notebook_id = nb.id
+                              AND nn.user_id = $1
+                              AND nn.is_archived = FALSE
+                        ), 0)
+                    )
+                    ORDER BY nb.is_default DESC, nb.name ASC
+                ),
+                '[]'::jsonb
+            )
+            FROM public.notebooks nb
+            WHERE nb.user_id = $1",
+            user_id
+        ),
+        query_json_array(
+            pool,
+            "SELECT COALESCE(
+                jsonb_agg(
+                    (to_jsonb(n) - 'embedding') || jsonb_build_object(
+                        'notebook',
+                        CASE
+                            WHEN nb.id IS NULL THEN NULL
+                            ELSE jsonb_build_object('id', nb.id, 'name', nb.name, 'icon', nb.icon, 'color', nb.color)
+                        END,
+                        'project',
+                        CASE
+                            WHEN pr.id IS NULL THEN NULL
+                            ELSE jsonb_build_object('id', pr.id, 'name', pr.name, 'color', pr.color)
+                        END,
+                        'linked_card',
+                        CASE
+                            WHEN cd.id IS NULL THEN NULL
+                            ELSE jsonb_build_object('id', cd.id, 'title', cd.title)
+                        END,
+                        'linked_contact',
+                        CASE
+                            WHEN ct.id IS NULL THEN NULL
+                            ELSE jsonb_build_object('id', ct.id, 'full_name', ct.full_name)
+                        END,
+                        'attachments', att.items
+                    )
+                    ORDER BY n.is_pinned DESC, n.updated_at DESC
+                ),
+                '[]'::jsonb
+            )
+            FROM public.notes n
+            LEFT JOIN public.notebooks nb ON nb.id = n.notebook_id
+            LEFT JOIN public.projects pr ON pr.id = n.project_id
+            LEFT JOIN public.cards cd ON cd.id = n.linked_card_id
+            LEFT JOIN public.crm_contacts ct ON ct.id = n.linked_contact_id
+            LEFT JOIN LATERAL (
+                SELECT COALESCE(jsonb_agg(to_jsonb(na) ORDER BY na.created_at DESC), '[]'::jsonb) AS items
+                FROM public.note_attachments na
+                WHERE na.note_id = n.id
+            ) att ON TRUE
+            WHERE n.user_id = $1",
+            user_id
+        ),
+        query_json_array(
+            pool,
+            "SELECT COALESCE(
+                jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name, 'color', p.color)),
+                '[]'::jsonb
+            )
+            FROM public.projects p
+            INNER JOIN public.project_members pm ON pm.project_id = p.id
+            WHERE pm.user_id = $1 AND p.is_archived = FALSE",
+            user_id
+        ),
+        query_json_array(
+            pool,
+            "SELECT COALESCE(
+                jsonb_agg(jsonb_build_object('id', c.id, 'title', c.title) ORDER BY c.due_date ASC NULLS LAST),
+                '[]'::jsonb
+            )
+            FROM public.cards c
+            WHERE c.is_completed = FALSE
+              AND (
+                  c.creator_id = $1
+                  OR c.project_id IN (
+                      SELECT pm.project_id FROM public.project_members pm WHERE pm.user_id = $1
+                      UNION
+                      SELECT p.id FROM public.projects p WHERE p.owner_id = $1 AND p.is_archived = FALSE
+                  )
+                  OR c.id IN (
+                      SELECT ca.card_id FROM public.card_assignees ca WHERE ca.user_id = $1
+                  )
+              )",
+            user_id
+        ),
+        query_json_array(
+            pool,
+            "SELECT COALESCE(
+                jsonb_agg(jsonb_build_object('id', ct.id, 'full_name', ct.full_name) ORDER BY ct.full_name ASC),
+                '[]'::jsonb
+            )
+            FROM public.crm_contacts ct
+            WHERE ct.user_id = $1",
+            user_id
+        )
+    )
+    .map_err(db_error)?;
+
+    Ok(Json(json!({
+        "success": true,
+        "data": {
+            "notebooks": notebooks,
+            "notes": notes,
+            "linkedProjects": linked_projects,
+            "linkedCards": linked_cards,
+            "linkedContacts": linked_contacts
+        }
+    })))
+}
+
+/// GET /api/v1/bootstrap/habits?include_archived=true — returns raw habits + 180-day logs
+/// and user-timezone todayStr (YYYY-MM-DD) so the client computes identical streak metrics.
+pub async fn bootstrap_habits(
+    auth: AuthUser,
+    State(state): State<AppState>,
+    Query(query): Query<HabitsQuery>,
+) -> Result<Json<Value>, Response> {
+    let pool = require_pool(&state)?;
+    let user_id = auth.user_id;
+    let include_archived = query.include_archived.unwrap_or(false);
+
+    let (today_str, habits) = tokio::try_join!(
+        async {
+            sqlx::query_scalar::<_, String>(
+                "SELECT to_char(
+                    NOW() AT TIME ZONE COALESCE(
+                        (SELECT NULLIF(timezone, '') FROM public.profiles WHERE id = $1),
+                        'Asia/Ho_Chi_Minh'
+                    ),
+                    'YYYY-MM-DD'
+                )",
+            )
+            .bind(user_id)
+            .fetch_one(pool)
+            .await
+        },
+        async {
+            sqlx::query_scalar::<_, Option<Value>>(
+                "WITH cfg AS (
+                    SELECT (
+                        NOW() AT TIME ZONE COALESCE(
+                            (SELECT NULLIF(timezone, '') FROM public.profiles WHERE id = $1),
+                            'Asia/Ho_Chi_Minh'
+                        )
+                    )::date AS today_date
+                )
+                SELECT COALESCE(
+                    jsonb_agg(
+                        to_jsonb(h) || jsonb_build_object('logs', hl.items)
+                        ORDER BY h.created_at ASC
+                    ),
+                    '[]'::jsonb
+                )
+                FROM public.habits h
+                CROSS JOIN cfg
+                LEFT JOIN LATERAL (
+                    SELECT COALESCE(
+                        jsonb_agg(to_jsonb(l) ORDER BY l.completed_date ASC),
+                        '[]'::jsonb
+                    ) AS items
+                    FROM public.habit_logs l
+                    WHERE l.habit_id = h.id
+                      AND l.user_id = $1
+                      AND l.completed_date >= (cfg.today_date - INTERVAL '180 days')::date
+                ) hl ON TRUE
+                WHERE h.user_id = $1
+                  AND ($2 OR h.is_archived = FALSE)",
+            )
+            .bind(user_id)
+            .bind(include_archived)
+            .fetch_one(pool)
+            .await
+        }
+    )
+    .map_err(db_error)?;
+
+    Ok(Json(json!({
+        "success": true,
+        "data": {
+            "habits": habits.unwrap_or_else(|| json!([])),
+            "todayStr": today_str
+        }
+    })))
+}
+
+/// GET /api/v1/bootstrap/pomodoro — exact match for PomodoroBootstrapPayload.
+pub async fn bootstrap_pomodoro(
+    auth: AuthUser,
+    State(state): State<AppState>,
+) -> Result<Json<Value>, Response> {
+    let pool = require_pool(&state)?;
+    let user_id = auth.user_id;
+
+    let (settings_opt, projects, tasks, cards, distractions) = tokio::try_join!(
+        async {
+            sqlx::query_scalar::<_, Option<Value>>(
+                "SELECT to_jsonb(fs) FROM public.focus_settings fs WHERE fs.user_id = $1 LIMIT 1",
+            )
+            .bind(user_id)
+            .fetch_optional(pool)
+            .await
+        },
+        query_json_array(
+            pool,
+            "SELECT COALESCE(jsonb_agg(to_jsonb(p)), '[]'::jsonb)
+             FROM public.projects p
+             INNER JOIN public.project_members pm ON pm.project_id = p.id
+             WHERE pm.user_id = $1 AND p.is_archived = FALSE",
+            user_id
+        ),
+        query_json_array(
+            pool,
+            "SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.due_date ASC NULLS LAST), '[]'::jsonb)
+             FROM public.tasks t
+             WHERE t.user_id = $1 AND t.status <> 'done'",
+            user_id
+        ),
+        query_accessible_cards_filtered(pool, user_id, false),
+        query_json_array(
+            pool,
+            "SELECT COALESCE(jsonb_agg(to_jsonb(d) ORDER BY d.created_at DESC), '[]'::jsonb)
+             FROM (
+                 SELECT *
+                 FROM public.distraction_logs
+                 WHERE user_id = $1
+                 ORDER BY created_at DESC
+                 LIMIT 20
+             ) d",
+            user_id
+        )
+    )
+    .map_err(db_error)?;
+
+    let settings = settings_opt.flatten().unwrap_or_else(|| {
+        json!({
+            "user_id": user_id,
+            "focus_minutes": 25,
+            "short_break_minutes": 5,
+            "long_break_minutes": 15,
+            "long_break_interval": 4,
+            "auto_start_breaks": false,
+            "auto_start_pomodoros": false,
+            "daily_goal_minutes": 240,
+            "updated_at": Utc::now().to_rfc3339()
+        })
+    });
+
+    Ok(Json(json!({
+        "success": true,
+        "data": {
+            "settings": settings,
+            "projects": projects,
+            "tasks": tasks,
+            "cards": cards,
+            "distractions": distractions
         }
     })))
 }

@@ -9,7 +9,13 @@ export type SyncEntityTypeName =
   | "cards"
   | "tasks"
   | "calendar_events"
-  | "notes";
+  | "notes"
+  | "notebooks"
+  | "habits"
+  | "habit_logs"
+  | "wallets"
+  | "transactions"
+  | "vault_items";
 
 export interface RustSyncMutation {
   mutation_id: string;
