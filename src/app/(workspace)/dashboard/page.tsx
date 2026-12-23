@@ -27,16 +27,13 @@ import {
   DailyFocusMetric,
   NoteWithDetails,
 } from "@/types/database.types";
-import { getProjectsAction, updateCardDetailsAction } from "@/features/boards/actions";
+import { getDashboardBootstrapAction, type DashboardBootstrapPayload } from "@/features/workspace/bootstrap-actions";
 import {
-  getPersonalTasksAction,
-  getCalendarEventsAction,
-  getAccessibleCardsAction,
-  toggleTaskStatusAction,
-} from "@/features/calendar/actions";
-import { getTransactionsAction } from "@/features/finance/actions";
-import { getFocusAnalyticsAction } from "@/features/pomodoro/actions";
-import { getNotesAction } from "@/features/notes/actions";
+  getWorkspaceCache,
+  setWorkspaceCache,
+} from "@/lib/cache/workspace-cache";
+import { updateCardDetailsAction } from "@/features/boards/actions";
+import { toggleTaskStatusAction } from "@/features/calendar/actions";
 import { DailyCommandCenter } from "@/features/calendar/components/daily-command-center";
 import { getInitialCalendarSeed } from "@/features/calendar/demo-seed";
 import {
@@ -78,7 +75,7 @@ import {
   addMonths,
 } from "date-fns";
 import { syncGoogleCalendarAction } from "@/features/integrations/actions";
-import { WORKSPACE_DATA_CHANGED_EVENT } from "@/components/layout/quick-capture-modal";
+import { WORKSPACE_DATA_CHANGED_EVENT } from "@/components/layout/workspace-events";
 import { toast } from "sonner";
 
 const AIBriefingCenterModal = dynamic(
@@ -124,7 +121,15 @@ export default function DashboardPage() {
     [isDemo, user?.id]
   );
 
-  const [isLoading, setIsLoading] = useState(!isDemo);
+  const cachedDashboard = useMemo(
+    () =>
+      !isDemo
+        ? getWorkspaceCache<DashboardBootstrapPayload>(user?.id, "dashboard")
+        : undefined,
+    [isDemo, user?.id]
+  );
+
+  const [isLoading, setIsLoading] = useState(!isDemo && !cachedDashboard);
   const [demoProjects, setDemoProjects] = useLocalPersistentState<Project[]>(
     DEMO_STORAGE_KEYS.CALENDAR_PROJECTS,
     () => (isDemo ? calendarSeed.projects : [])
@@ -142,10 +147,10 @@ export default function DashboardPage() {
     () => (isDemo ? calendarSeed.events : [])
   );
 
-  const [prodProjects, setProdProjects] = useState<Project[]>([]);
-  const [prodCards, setProdCards] = useState<KanbanCardWithDetails[]>([]);
-  const [prodTasks, setProdTasks] = useState<PersonalTask[]>([]);
-  const [prodEvents, setProdEvents] = useState<CalendarEvent[]>([]);
+  const [prodProjects, setProdProjects] = useState<Project[]>(() => cachedDashboard?.projects ?? []);
+  const [prodCards, setProdCards] = useState<KanbanCardWithDetails[]>(() => cachedDashboard?.cards ?? []);
+  const [prodTasks, setProdTasks] = useState<PersonalTask[]>(() => cachedDashboard?.tasks ?? []);
+  const [prodEvents, setProdEvents] = useState<CalendarEvent[]>(() => cachedDashboard?.events ?? []);
 
   const projects = isDemo ? demoProjects : prodProjects;
   const setProjects = isDemo ? setDemoProjects : setProdProjects;
@@ -157,11 +162,11 @@ export default function DashboardPage() {
   const setTodayEvents = isDemo ? setDemoEvents : setProdEvents;
 
   // Live operational KPI metrics & cross-module Boards sync derived from actual data
-  const [todaySpendVnd, setTodaySpendVnd] = useState<number>(0);
-  const [isFinanceLocked, setIsFinanceLocked] = useState<boolean>(false);
-  const [todayFocusMinutes, setTodayFocusMinutes] = useState<number>(0);
-  const [todayFocusSessions, setTodayFocusSessions] = useState<number>(0);
-  const [notesCount, setNotesCount] = useState<number>(0);
+  const [todaySpendVnd, setTodaySpendVnd] = useState<number>(() => cachedDashboard?.todaySpendVnd ?? 0);
+  const [isFinanceLocked, setIsFinanceLocked] = useState<boolean>(() => cachedDashboard?.isFinanceLocked ?? false);
+  const [todayFocusMinutes, setTodayFocusMinutes] = useState<number>(() => cachedDashboard?.todayFocusMinutes ?? 0);
+  const [todayFocusSessions, setTodayFocusSessions] = useState<number>(() => cachedDashboard?.todayFocusSessions ?? 0);
+  const [notesCount, setNotesCount] = useState<number>(() => cachedDashboard?.notesCount ?? 0);
   const [demoBoardCards, setDemoBoardCards] = useState<KanbanCardWithDetails[] | null>(null);
   const [demoBoardProjects, setDemoBoardProjects] = useState<Project[] | null>(null);
 
@@ -276,53 +281,26 @@ export default function DashboardPage() {
       return;
     }
 
-    setIsLoading(true);
+    const existingCache = getWorkspaceCache<DashboardBootstrapPayload>(user?.id, "dashboard");
+    if (!existingCache) {
+      setIsLoading(true);
+    }
     try {
-      const now = new Date();
-      const todayStart = startOfDay(now).toISOString();
-      const todayEnd = endOfDay(now).toISOString();
-      const todayStr = format(now, "yyyy-MM-dd");
-
-      const [projRes, taskRes, evRes, cardsRes, txRes, focusRes, notesRes] = await Promise.all([
-        getProjectsAction(),
-        getPersonalTasksAction(),
-        getCalendarEventsAction(todayStart, todayEnd),
-        getAccessibleCardsAction({ includeCompleted: true }),
-        getTransactionsAction({ sinceDate: todayStart, limit: 100 }),
-        getFocusAnalyticsAction(7),
-        getNotesAction({}),
-      ]);
-
-      if (projRes.success) setProjects(projRes.projects || []);
-      if (taskRes.success) setTodayTasks(taskRes.tasks || []);
-      if (evRes.success) setTodayEvents(evRes.events || []);
-      if (cardsRes.success) setTodayCards(cardsRes.cards || []);
-
-      if (txRes.success && txRes.transactions) {
-        setIsFinanceLocked(false);
-        const todayEndMs = new Date(todayEnd).getTime();
-        const spend = txRes.transactions.reduce((sum, tx) => {
-          const txMs = new Date(tx.transaction_date).getTime();
-          if (tx.type === "expense" && txMs <= todayEndMs) {
-            return sum + (tx.amount_in_vnd || 0);
-          }
-          return sum;
-        }, 0);
-        setTodaySpendVnd(spend);
-      } else if (!txRes.success && /mở khóa|pin|locked/i.test(txRes.error || "")) {
-        setIsFinanceLocked(true);
+      const res = await getDashboardBootstrapAction();
+      if (res.success && res.data) {
+        const d = res.data;
+        setProjects(d.projects);
+        setTodayTasks(d.tasks);
+        setTodayEvents(d.events);
+        setTodayCards(d.cards);
+        setIsFinanceLocked(d.isFinanceLocked);
+        setTodaySpendVnd(d.todaySpendVnd);
+        setTodayFocusMinutes(d.todayFocusMinutes);
+        setTodayFocusSessions(d.todayFocusSessions);
+        setNotesCount(d.notesCount);
+        setWorkspaceCache<DashboardBootstrapPayload>(user?.id, "dashboard", d);
+        lastDashboardSyncRef.current = Date.now();
       }
-
-      if (focusRes.success && focusRes.dailyMetrics) {
-        const todayMetric = focusRes.dailyMetrics.find((m) => m.date === todayStr);
-        setTodayFocusMinutes(todayMetric?.focusMinutes || 0);
-        setTodayFocusSessions(todayMetric?.completedPomodoros || 0);
-      }
-
-      if (notesRes.success && notesRes.notes) {
-        setNotesCount(notesRes.notes.length);
-      }
-      lastDashboardSyncRef.current = Date.now();
     } catch (err: any) {
       console.error("Lỗi khi tải dữ liệu Dashboard:", err);
     } finally {
@@ -330,6 +308,7 @@ export default function DashboardPage() {
     }
   }, [
     isDemo,
+    user?.id,
     computeDemoOperationalMetrics,
     setProjects,
     setTodayTasks,

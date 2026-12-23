@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import { Profile } from "@/types/database.types";
 import { isLocalDemoMode } from "@/lib/demo-mode";
 import { clearAllLocalUserCache } from "@/lib/offline/local-persistence";
+import { clearAllWorkspaceCache } from "@/lib/cache/workspace-cache";
 import { getSecurityStatusAction } from "../actions";
 
 const DEMO_PROFILE_STORAGE_KEY = "workspace_demo_profile";
@@ -420,6 +421,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
       return;
     }
     dispatchAuthUserChanged(null);
+    clearAllWorkspaceCache();
     set({
       user: null,
       profile: null,

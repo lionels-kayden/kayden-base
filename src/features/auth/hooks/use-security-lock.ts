@@ -2,6 +2,7 @@
 
 import { create } from "zustand";
 import { isLocalDemoMode } from "@/lib/demo-mode";
+import { clearSensitiveWorkspaceCache } from "@/lib/cache/workspace-cache";
 import {
   getSecurityStatusAction,
   lockSecuritySessionAction,
@@ -132,6 +133,7 @@ export const useSecurityLock = create<SecurityLockState>((set, get) => {
         }
       }
       set({ isUnlocked: false, unlockedAt: null, lastActivityAt: null });
+      clearSensitiveWorkspaceCache();
       lockSecuritySessionAction().catch(() => { });
     },
 

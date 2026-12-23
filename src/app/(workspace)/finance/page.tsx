@@ -20,13 +20,16 @@ import {
 import { useFinanceSummary } from "@/features/finance/hooks/use-finance-summary";
 import { NetWorthWalletsBar } from "@/features/finance/components/net-worth-wallets-bar";
 import { TransactionsLedger } from "@/features/finance/components/transactions-ledger";
+import { useAuthUser } from "@/features/auth/hooks/use-auth-user";
 import {
-  getWalletsAction,
-  getFinanceCategoriesAction,
-  getTransactionsAction,
-  getProjectPnlTransactionsAction,
-  getExpenseSplitsAction,
-  getSubscriptionsAction,
+  getWorkspaceCache,
+  setWorkspaceCache,
+} from "@/lib/cache/workspace-cache";
+import {
+  getFinanceBootstrapAction,
+  type FinanceBootstrapPayload,
+} from "@/features/workspace/bootstrap-actions";
+import {
   getLiveExchangeRatesAction,
   getYearlyTransactionsAction,
 } from "@/features/finance/actions";
@@ -213,11 +216,20 @@ function getInitialFinanceSeed(): {
 function FinanceDashboardContent() {
   const searchParams = useSearchParams();
   const isDemo = isLocalDemoMode();
+  const { user } = useAuthUser();
   const { isUnlocked } = useSecurityLock();
   const seed = useMemo(() => getInitialFinanceSeed(), []);
 
+  const cachedFinance = useMemo(
+    () =>
+      !isDemo && isUnlocked
+        ? getWorkspaceCache<FinanceBootstrapPayload>(user?.id, "finance")
+        : undefined,
+    [isDemo, isUnlocked, user?.id]
+  );
+
   const [activeTab, setActiveTab] = useState<string>("ledger");
-  const [isLoading, setIsLoading] = useState<boolean>(!isDemo);
+  const [isLoading, setIsLoading] = useState<boolean>(!isDemo && !cachedFinance);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
 
   // Read deep-link prefill params (?desc=&amount=&action=new) from Command Palette
@@ -265,11 +277,11 @@ function FinanceDashboardContent() {
     () => (isDemo ? seed.subscriptions : [])
   );
 
-  const [prodWallets, setProdWallets] = useState<Wallet[]>([]);
-  const [prodCategories, setProdCategories] = useState<FinanceCategory[]>([]);
-  const [prodTransactions, setProdTransactions] = useState<TransactionWithDetails[]>([]);
-  const [prodSplits, setProdSplits] = useState<ExpenseSplitWithParticipants[]>([]);
-  const [prodSubscriptions, setProdSubscriptions] = useState<SubscriptionWithDetails[]>([]);
+  const [prodWallets, setProdWallets] = useState<Wallet[]>(() => cachedFinance?.wallets ?? []);
+  const [prodCategories, setProdCategories] = useState<FinanceCategory[]>(() => cachedFinance?.categories ?? []);
+  const [prodTransactions, setProdTransactions] = useState<TransactionWithDetails[]>(() => cachedFinance?.transactions ?? []);
+  const [prodSplits, setProdSplits] = useState<ExpenseSplitWithParticipants[]>(() => cachedFinance?.splits ?? []);
+  const [prodSubscriptions, setProdSubscriptions] = useState<SubscriptionWithDetails[]>(() => cachedFinance?.subscriptions ?? []);
 
   const wallets = isDemo ? demoWallets : prodWallets;
   const setWallets = isDemo ? setDemoWallets : setProdWallets;
@@ -282,15 +294,15 @@ function FinanceDashboardContent() {
   const subscriptions = isDemo ? demoSubscriptions : prodSubscriptions;
   const setSubscriptions = isDemo ? setDemoSubscriptions : setProdSubscriptions;
 
-  const [projects, setProjects] = useState<Project[]>([]);
+  const [projects, setProjects] = useState<Project[]>(() => cachedFinance?.projects ?? []);
   const [boardCards, setBoardCards] = useState<
     Pick<KanbanCardWithDetails, "project_id" | "stopwatch_total_seconds">[]
-  >([]);
+  >(() => cachedFinance?.boardCards ?? []);
   const [prodProjectPnlTransactions, setProdProjectPnlTransactions] = useState<
     Pick<TransactionWithDetails, "project_id" | "type" | "amount_in_vnd">[]
-  >([]);
+  >(() => cachedFinance?.projectPnlTransactions ?? []);
   const [exchangeRates, setExchangeRates] = useState<Record<CurrencyCode, number>>(
-    BASELINE_RATES_TO_VND
+    () => cachedFinance?.rates ?? BASELINE_RATES_TO_VND
   );
 
   // AI OCR & CSV Import Modal + Yearly Report state
@@ -327,62 +339,29 @@ function FinanceDashboardContent() {
       return;
     }
 
+    if (!isUnlocked) return;
+    const existingCache = getWorkspaceCache<FinanceBootstrapPayload>(user?.id, "finance");
+    if (!existingCache) {
+      setIsLoading(true);
+    }
+
     try {
       setIsRefreshing(true);
-
-      const sixMonthsAgoIso = subMonths(new Date(), 6).toISOString();
-      const [
-        ratesRes,
-        projectsRes,
-        cardsRes,
-        walletsRes,
-        categoriesRes,
-        txRes,
-        projectPnlTxRes,
-        splitsRes,
-        subsRes,
-      ] = await Promise.all([
-        getLiveExchangeRatesAction(),
-        getProjectsAction(),
-        getAccessibleCardsAction({ includeCompleted: true }),
-        getWalletsAction(),
-        getFinanceCategoriesAction(),
-        getTransactionsAction({ sinceDate: sixMonthsAgoIso, limit: 500 }),
-        getProjectPnlTransactionsAction(),
-        getExpenseSplitsAction(),
-        getSubscriptionsAction(),
-      ]);
-
-      setExchangeRates(ratesRes.rates || BASELINE_RATES_TO_VND);
-
-      if (projectsRes.success) {
-        setProjects(projectsRes.projects || []);
-      }
-      if (cardsRes.success) {
-        setBoardCards(
-          (cardsRes.cards || []).map((c) => ({
-            project_id: c.project_id,
-            stopwatch_total_seconds: c.stopwatch_total_seconds || 0,
-          }))
-        );
-      }
-      if (walletsRes.success) {
-        setWallets(walletsRes.wallets || []);
-      }
-      if (categoriesRes.success) {
-        setCategories(categoriesRes.categories || []);
-      }
-      if (txRes.success) {
-        setTransactions(txRes.transactions || []);
-      }
-      if (projectPnlTxRes.success) {
-        setProdProjectPnlTransactions(projectPnlTxRes.transactions || []);
-      }
-      if (splitsRes.success) {
-        setSplits(splitsRes.splits || []);
-      }
-      if (subsRes.success) {
-        setSubscriptions(subsRes.subscriptions || []);
+      const res = await getFinanceBootstrapAction();
+      if (res.success && res.data) {
+        const d = res.data;
+        setExchangeRates(d.rates || BASELINE_RATES_TO_VND);
+        setProjects(d.projects);
+        setBoardCards(d.boardCards);
+        setWallets(d.wallets);
+        setCategories(d.categories);
+        setTransactions(d.transactions);
+        setProdProjectPnlTransactions(d.projectPnlTransactions);
+        setSplits(d.splits);
+        setSubscriptions(d.subscriptions);
+        setWorkspaceCache<FinanceBootstrapPayload>(user?.id, "finance", d);
+      } else if (res.error && !/mở khóa|pin|locked/i.test(res.error)) {
+        toast.error(res.error);
       }
     } catch (err) {
       console.warn("[FinancePage] Loading error:", err);
@@ -391,7 +370,7 @@ function FinanceDashboardContent() {
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, [setWallets, setCategories, setTransactions, setSplits, setSubscriptions]);
+  }, [isUnlocked, user?.id, setWallets, setCategories, setTransactions, setSplits, setSubscriptions]);
 
   useEffect(() => {
     loadFinanceData();

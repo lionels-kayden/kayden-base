@@ -92,11 +92,11 @@ const QUICK_EXPENSE_AMOUNTS = [50000, 100000, 200000, 500000] as const;
 
 type QuickCaptureMode = "task" | "event" | "note" | "expense";
 
-export function QuickCaptureModal() {
+export function QuickCaptureModal({ autoOpen = false }: { autoOpen?: boolean } = {}) {
   const router = useRouter();
   const { isDesktopApp } = usePwaInstall();
   const shortcutLabel = isDesktopApp ? "Ctrl+Shift+Space" : "Alt+N";
-  const [open, setOpen] = React.useState(false);
+  const [open, setOpen] = React.useState(autoOpen);
   const [mode, setMode] = React.useState<QuickCaptureMode>("task");
   const [title, setTitle] = React.useState("");
   const [priority, setPriority] = React.useState<TaskPriority>("medium");

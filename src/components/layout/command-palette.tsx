@@ -49,7 +49,7 @@ import {
 import { isLocalDemoMode } from "@/lib/demo-mode";
 import { DEMO_STORAGE_KEYS, peekStoredItem } from "@/lib/offline/local-persistence";
 import { usePwaInstall } from "@/hooks/use-pwa-install";
-import { QUICK_CAPTURE_OPEN_EVENT } from "./quick-capture-modal";
+import { QUICK_CAPTURE_OPEN_EVENT } from "./workspace-events";
 import { toast } from "sonner";
 
 export const COMMAND_PALETTE_OPEN_EVENT = "workspace-open-command-palette";
@@ -153,10 +153,10 @@ function searchDemoWorkspace(rawQuery: string): GlobalSearchResultItem[] {
   return results;
 }
 
-export function CommandPalette() {
+export function CommandPalette({ autoOpen = false }: { autoOpen?: boolean } = {}) {
   const { isDesktopApp } = usePwaInstall();
   const quickCaptureShortcut = isDesktopApp ? "Ctrl+Shift+Space" : "Alt+N";
-  const [open, setOpen] = React.useState(false);
+  const [open, setOpen] = React.useState(autoOpen);
   const [query, setQuery] = React.useState("");
   const [parsed, setParsed] = React.useState<ParsedNaturalInput | null>(null);
   const [briefingModalOpen, setBriefingModalOpen] = React.useState(false);

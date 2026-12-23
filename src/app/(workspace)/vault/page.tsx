@@ -1,7 +1,11 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { SecurityLockGuard } from "@/features/auth";
+import { useState, useEffect, useMemo } from "react";
+import { SecurityLockGuard, useAuthUser } from "@/features/auth";
+import {
+  getWorkspaceCache,
+  setWorkspaceCache,
+} from "@/lib/cache/workspace-cache";
 import {
   useLocalPersistentState,
   DEMO_STORAGE_KEYS,
@@ -59,19 +63,33 @@ function computeDemoMaskedPreview(
 
 function VaultContent() {
   const isDemo = isLocalDemoMode();
+  const { user } = useAuthUser();
+
+  const cachedVault = useMemo(
+    () =>
+      !isDemo
+        ? getWorkspaceCache<{
+            items: VaultItem[];
+            projects: Pick<Project, "id" | "name" | "color">[];
+          }>(user?.id, "vault")
+        : undefined,
+    [isDemo, user?.id]
+  );
 
   const [demoItems, setDemoItems] = useLocalPersistentState<VaultItem[]>(
     DEMO_STORAGE_KEYS.VAULT_ITEMS,
     () => (isDemo ? generateDemoVaultItems() : [])
   );
-  const [prodItems, setProdItems] = useState<VaultItem[]>([]);
+  const [prodItems, setProdItems] = useState<VaultItem[]>(() => cachedVault?.items ?? []);
   const items = isDemo ? demoItems : prodItems;
   const setItems = isDemo ? setDemoItems : setProdItems;
 
   const [demoSecrets, setDemoSecrets] = useLocalPersistentState<
     Record<string, DecryptedVaultSecret>
   >(DEMO_STORAGE_KEYS.VAULT_SECRETS, () => ({ ...DEMO_SECRETS_MAP }));
-  const [projects, setProjects] = useState<Pick<Project, "id" | "name" | "color">[]>([]);
+  const [projects, setProjects] = useState<Pick<Project, "id" | "name" | "color">[]>(
+    () => cachedVault?.projects ?? []
+  );
 
   useEffect(() => {
     if (isDemo) {
@@ -80,25 +98,30 @@ function VaultContent() {
       return;
     }
 
-    getProjectsAction()
-      .then((res) => {
-        if (res.success && res.projects) {
-          setProjects(res.projects.map((p) => ({ id: p.id, name: p.name, color: p.color })));
-        }
-      })
-      .catch(() => {});
-  }, [isDemo]);
-
-  useEffect(() => {
-    if (isDemo) return;
-
     async function loadVault() {
       try {
-        const res = await getVaultItemsAction();
+        const [res, projRes] = await Promise.all([
+          getVaultItemsAction(),
+          getProjectsAction(),
+        ]);
+        const nextItems = res.success ? res.items || [] : [];
+        const nextProjects =
+          projRes.success && projRes.projects
+            ? projRes.projects.map((p) => ({ id: p.id, name: p.name, color: p.color }))
+            : [];
         if (res.success) {
-          setProdItems(res.items || []);
+          setProdItems(nextItems);
         } else if (res.error) {
           toast.error(res.error);
+        }
+        if (projRes.success && projRes.projects) {
+          setProjects(nextProjects);
+        }
+        if (res.success) {
+          setWorkspaceCache(user?.id, "vault", {
+            items: nextItems,
+            projects: nextProjects,
+          });
         }
       } catch {
         toast.error("Không thể tải dữ liệu Két sắt bảo mật.");
@@ -106,7 +129,7 @@ function VaultContent() {
     }
 
     loadVault();
-  }, [isDemo]);
+  }, [isDemo, user?.id]);
 
   const handleSaveItem = async (
     data: SaveVaultItemInput,

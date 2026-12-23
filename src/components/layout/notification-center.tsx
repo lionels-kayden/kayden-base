@@ -19,8 +19,10 @@ import {
   useNotificationsStore,
   subscribeNotifications,
 } from "@/features/integrations/use-notifications-store";
-import { COMMAND_PALETTE_OPEN_EVENT } from "./command-palette";
-import { QUICK_CAPTURE_OPEN_EVENT } from "./quick-capture-modal";
+import {
+  COMMAND_PALETTE_OPEN_EVENT,
+  QUICK_CAPTURE_OPEN_EVENT,
+} from "./workspace-events";
 import { cn } from "@/lib/utils";
 
 interface NotificationCenterProps {

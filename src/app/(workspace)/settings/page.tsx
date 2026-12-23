@@ -78,15 +78,7 @@ import {
   clearAllWorkspaceToBlank,
   getStoredDemoDataStats,
 } from "@/lib/offline/local-persistence";
-import {
-  buildLocalWorkspaceBackupJson,
-  buildSecondBrainMarkdownBundle,
-  downloadTextFile,
-  parseAndValidateWorkspaceBackup,
-  restoreLocalWorkspaceBackup,
-  WorkspaceBackupPayload,
-} from "@/lib/offline/workspace-backup";
-import { downloadTransactionsCsv } from "@/features/finance/utils/export-csv";
+import type { WorkspaceBackupPayload } from "@/lib/offline/workspace-backup";
 import {
   CurrencyCode,
   NoteWithDetails,
@@ -307,6 +299,9 @@ export default function SettingsPage() {
     try {
       const dateStamp = format(new Date(), "yyyy-MM-dd");
       if (isDemo) {
+        const { buildLocalWorkspaceBackupJson, downloadTextFile } = await import(
+          "@/lib/offline/workspace-backup"
+        );
         const payload = buildLocalWorkspaceBackupJson();
         const count = Object.keys(payload.data).length;
         downloadTextFile(
@@ -408,6 +403,7 @@ export default function SettingsPage() {
           : {}),
       };
 
+      const { downloadTextFile } = await import("@/lib/offline/workspace-backup");
       downloadTextFile(
         JSON.stringify(payload, null, 2),
         `workspace-os-backup-${dateStamp}.json`,
@@ -456,6 +452,9 @@ export default function SettingsPage() {
         return;
       }
 
+      const { buildSecondBrainMarkdownBundle, downloadTextFile } = await import(
+        "@/lib/offline/workspace-backup"
+      );
       const md = buildSecondBrainMarkdownBundle(notes);
       downloadTextFile(
         md,
@@ -497,6 +496,9 @@ export default function SettingsPage() {
         return;
       }
 
+      const { downloadTransactionsCsv } = await import(
+        "@/features/finance/utils/export-csv"
+      );
       downloadTransactionsCsv(txs, `so-giao-dich-${dateStamp}.csv`);
       toast.success(`Đã xuất ${txs.length} giao dịch Tài chính sang CSV (chuẩn Excel UTF-8)!`);
     } catch (err: any) {
@@ -512,8 +514,11 @@ export default function SettingsPage() {
     if (!file) return;
 
     try {
-      const rawText = await file.text();
-      const parsed = parseAndValidateWorkspaceBackup(rawText);
+      const [rawText, backupMod] = await Promise.all([
+        file.text(),
+        import("@/lib/offline/workspace-backup"),
+      ]);
+      const parsed = backupMod.parseAndValidateWorkspaceBackup(rawText);
       if (!parsed.valid || !parsed.payload) {
         toast.error(parsed.error || "Tệp sao lưu không hợp lệ.");
         return;
@@ -528,7 +533,7 @@ export default function SettingsPage() {
         return;
       }
 
-      const restoredCount = restoreLocalWorkspaceBackup(parsed.payload);
+      const restoredCount = backupMod.restoreLocalWorkspaceBackup(parsed.payload);
       setStorageStats(getStoredDemoDataStats());
       toast.success(`Đã khôi phục thành công ${restoredCount} bảng dữ liệu! Đang tải lại...`);
       setTimeout(() => window.location.reload(), 600);

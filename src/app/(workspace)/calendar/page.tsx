@@ -18,15 +18,20 @@ import {
   KanbanCardWithDetails,
   UnifiedCalendarItem,
 } from "@/types/database.types";
+import dynamic from "next/dynamic";
 import {
-  getProjectsAction,
+  getCalendarBootstrapAction,
+  type CalendarBootstrapPayload,
+} from "@/features/workspace/bootstrap-actions";
+import {
+  getWorkspaceCache,
+  setWorkspaceCache,
+} from "@/lib/cache/workspace-cache";
+import {
   deleteCardAction,
   updateCardDetailsAction,
 } from "@/features/boards/actions";
 import {
-  getCalendarEventsAction,
-  getPersonalTasksAction,
-  getAccessibleCardsAction,
   timeBlockItemAction,
   createCalendarEventAction,
   createPersonalTaskAction,
@@ -40,20 +45,35 @@ import {
   CalendarSidebarLayers,
   CalendarHeaderToolbar,
   MonthGridView,
-  TimeBlockingDayWeekView,
-  EventTaskModal,
   getInitialCalendarSeed,
 } from "@/features/calendar";
-import { AutoTimeBlockModal } from "@/features/calendar/components/auto-time-block-modal";
-import { ProposedTimeBlock } from "@/features/calendar/utils/auto-time-blocker";
-import {
-  buildIcsCalendar,
-  downloadIcsFile,
-  parseIcsCalendar,
-} from "@/features/calendar/utils/ics-utils";
-import { WORKSPACE_DATA_CHANGED_EVENT } from "@/components/layout/quick-capture-modal";
+import type { ProposedTimeBlock } from "@/features/calendar/utils/auto-time-blocker";
+import { WORKSPACE_DATA_CHANGED_EVENT } from "@/components/layout/workspace-events";
+
+const TimeBlockingDayWeekView = dynamic(
+  () =>
+    import("@/features/calendar/components/time-blocking-day-week-view").then(
+      (m) => m.TimeBlockingDayWeekView
+    ),
+  { ssr: false }
+);
+
+const EventTaskModal = dynamic(
+  () =>
+    import("@/features/calendar/components/event-task-modal").then(
+      (m) => m.EventTaskModal
+    ),
+  { ssr: false }
+);
+
+const AutoTimeBlockModal = dynamic(
+  () =>
+    import("@/features/calendar/components/auto-time-block-modal").then(
+      (m) => m.AutoTimeBlockModal
+    ),
+  { ssr: false }
+);
 import { enqueueOfflineMutation } from "@/lib/offline/sync-engine";
-import { getFocusSessionsForRangeAction } from "@/features/pomodoro/actions";
 import { syncGoogleCalendarAction } from "@/features/integrations/actions";
 import { POMODORO_SESSION_COMPLETED_EVENT } from "@/features/pomodoro/store/use-pomodoro-store";
 import { useAuthUser } from "@/features/auth";
@@ -261,36 +281,50 @@ export default function CalendarPage() {
 
   const loadSeqRef = useRef(0);
 
-  // Load Calendar Data for current visible interval (sequence-guarded against fast period switches)
+  // Load Calendar Data for current visible interval (single round-trip + SWR cache)
   const loadData = useCallback(async () => {
     if (isLocalDemoMode()) {
       setIsLoading(false);
       return;
     }
 
+    const cacheKey = `${intervalStartIso}|${intervalEndIso}`;
+    const cached = getWorkspaceCache<CalendarBootstrapPayload>(
+      user?.id,
+      "calendar",
+      cacheKey
+    );
+    if (cached) {
+      setProjects(cached.projects);
+      setEvents(cached.events);
+      setTasks(cached.tasks);
+      setCards(cached.cards);
+      setFocusSessions(cached.focusSessions);
+      setIsLoading(false);
+    }
+
     const seq = ++loadSeqRef.current;
 
     try {
-      const [projRes, taskRes, cardsRes] = await Promise.all([
-        getProjectsAction(),
-        getPersonalTasksAction(),
-        getAccessibleCardsAction({ includeCompleted: true }),
-      ]);
+      const res = await getCalendarBootstrapAction(intervalStartIso, intervalEndIso);
       if (seq !== loadSeqRef.current) return;
 
-      const fetchedProjects = projRes.success ? projRes.projects || [] : [];
-      const projectIds = fetchedProjects.map((p) => p.id);
-      const [evRes, focusRes] = await Promise.all([
-        getCalendarEventsAction(intervalStartIso, intervalEndIso, projectIds),
-        getFocusSessionsForRangeAction(intervalStartIso, intervalEndIso),
-      ]);
-      if (seq !== loadSeqRef.current) return;
-
-      if (projRes.success) setProjects(fetchedProjects);
-      if (evRes.success) setEvents(evRes.events || []);
-      if (taskRes.success) setTasks(taskRes.tasks || []);
-      if (cardsRes.success) setCards(cardsRes.cards || []);
-      if (focusRes.success) setFocusSessions(focusRes.sessions || []);
+      if (res.success && res.data) {
+        const d = res.data;
+        setProjects(d.projects);
+        setEvents(d.events);
+        setTasks(d.tasks);
+        setCards(d.cards);
+        setFocusSessions(d.focusSessions);
+        setWorkspaceCache<CalendarBootstrapPayload>(
+          user?.id,
+          "calendar",
+          d,
+          cacheKey
+        );
+      } else if (res.error) {
+        toast.error(res.error);
+      }
     } catch (err: any) {
       if (seq !== loadSeqRef.current) return;
       console.error("Lỗi khi tải dữ liệu Lịch:", err);
@@ -300,7 +334,7 @@ export default function CalendarPage() {
         setIsLoading(false);
       }
     }
-  }, [intervalStartIso, intervalEndIso, setProjects, setEvents, setTasks, setCards]);
+  }, [intervalStartIso, intervalEndIso, user?.id, setProjects, setEvents, setTasks, setCards]);
 
   useEffect(() => {
     if (!isLocalDemoMode()) {
@@ -1293,11 +1327,14 @@ export default function CalendarPage() {
     }
   };
 
-  const handleExportIcs = () => {
+  const handleExportIcs = async () => {
     if (events.length === 0) {
       toast.info("Chưa có sự kiện lịch nào để xuất .ics.");
       return;
     }
+    const { buildIcsCalendar, downloadIcsFile } = await import(
+      "@/features/calendar/utils/ics-utils"
+    );
     const content = buildIcsCalendar(events);
     downloadIcsFile(content);
     toast.success(`Đã xuất ${events.length} sự kiện ra tệp .ics!`);
@@ -1305,7 +1342,10 @@ export default function CalendarPage() {
 
   const handleImportIcsFile = async (file: File) => {
     try {
-      const raw = await file.text();
+      const [raw, { parseIcsCalendar }] = await Promise.all([
+        file.text(),
+        import("@/features/calendar/utils/ics-utils"),
+      ]);
       const parsed = parseIcsCalendar(raw);
       if (parsed.length === 0) {
         toast.warning("Không tìm thấy sự kiện VEVENT hợp lệ trong tệp .ics.");

@@ -62,6 +62,14 @@ import {
 import { enqueueOfflineMutation } from "@/lib/offline/sync-engine";
 import { getInitialCalendarSeed } from "@/features/calendar/demo-seed";
 import {
+  getTasksBootstrapAction,
+  type TasksBootstrapPayload,
+} from "@/features/workspace/bootstrap-actions";
+import {
+  getWorkspaceCache,
+  setWorkspaceCache,
+} from "@/lib/cache/workspace-cache";
+import {
   getPersonalTasksAction,
   createPersonalTaskAction,
   updatePersonalTaskAction,
@@ -69,7 +77,6 @@ import {
   syncLinkedEventsForTaskAction,
 } from "@/features/calendar/actions";
 import {
-  getProjectsAction,
   getProjectByIdAction,
   getBoardListsAction,
   createCardAction,
@@ -77,7 +84,7 @@ import {
 } from "@/features/boards/actions";
 import { parseVietnameseNaturalInput } from "@/lib/nlp/vi-parser";
 import { usePomodoroStore } from "@/features/pomodoro/store/use-pomodoro-store";
-import { WORKSPACE_DATA_CHANGED_EVENT } from "@/components/layout/quick-capture-modal";
+import { WORKSPACE_DATA_CHANGED_EVENT } from "@/components/layout/workspace-events";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -307,7 +314,15 @@ function PersonalTasksContent() {
     DEMO_STORAGE_KEYS.CALENDAR_TASKS,
     () => (!isDemo || isWorkspaceBlankMode() ? [] : initialDemoSeed?.tasks || [])
   );
-  const [prodTasks, setProdTasks] = useState<PersonalTask[]>([]);
+  const cachedTasks = useMemo(
+    () =>
+      !isDemo
+        ? getWorkspaceCache<TasksBootstrapPayload>(user?.id, "tasks")
+        : undefined,
+    [isDemo, user?.id]
+  );
+
+  const [prodTasks, setProdTasks] = useState<PersonalTask[]>(() => cachedTasks?.tasks ?? []);
 
   const tasks = isDemo ? demoTasks : prodTasks;
   const setTasks = useCallback(
@@ -321,8 +336,8 @@ function PersonalTasksContent() {
     [isDemo, setDemoTasks]
   );
 
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [isLoading, setIsLoading] = useState(!isDemo);
+  const [projects, setProjects] = useState<Project[]>(() => cachedTasks?.projects ?? []);
+  const [isLoading, setIsLoading] = useState(!isDemo && !cachedTasks);
 
   // View, Filter & Sort state
   const [activeTab, setActiveTab] = useState<TaskViewTab>("open");
@@ -554,26 +569,25 @@ function PersonalTasksContent() {
       return;
     }
 
-    setIsLoading(true);
+    const existingCache = getWorkspaceCache<TasksBootstrapPayload>(user?.id, "tasks");
+    if (!existingCache) {
+      setIsLoading(true);
+    }
     try {
-      const [tasksRes, projectsRes] = await Promise.all([
-        getPersonalTasksAction(),
-        getProjectsAction(),
-      ]);
-      if (tasksRes.success && tasksRes.tasks) {
-        setProdTasks(tasksRes.tasks);
-      } else if (tasksRes.error) {
-        toast.error(tasksRes.error);
-      }
-      if (projectsRes.success && projectsRes.projects) {
-        setProjects(projectsRes.projects);
+      const res = await getTasksBootstrapAction();
+      if (res.success && res.data) {
+        setProdTasks(res.data.tasks);
+        setProjects(res.data.projects);
+        setWorkspaceCache<TasksBootstrapPayload>(user?.id, "tasks", res.data);
+      } else if (res.error) {
+        toast.error(res.error);
       }
     } catch {
       toast.error("Không thể tải danh sách nhiệm vụ cá nhân.");
     } finally {
       setIsLoading(false);
     }
-  }, [isDemo, loadDemoProjects]);
+  }, [isDemo, user?.id, loadDemoProjects]);
 
   useEffect(() => {
     loadData();

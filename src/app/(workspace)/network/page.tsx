@@ -9,6 +9,10 @@ import {
   isWorkspaceBlankMode,
 } from "@/lib/offline/local-persistence";
 import { isLocalDemoMode } from "@/lib/demo-mode";
+import {
+  getWorkspaceCache,
+  setWorkspaceCache,
+} from "@/lib/cache/workspace-cache";
 import { useAuthUser } from "@/features/auth/hooks/use-auth-user";
 import { enqueueOfflineMutation } from "@/lib/offline/sync-engine";
 import { getProjectsAction } from "@/features/boards/actions";
@@ -43,8 +47,21 @@ function NetworkCrmPageContent() {
   const searchParams = useSearchParams();
   const urlContactId = searchParams.get("contactId");
 
+  const cachedNetwork = useMemo(
+    () =>
+      !isDemo
+        ? getWorkspaceCache<{
+            contacts: CRMContactWithInteractions[];
+            projects: Pick<Project, "id" | "name" | "color">[];
+          }>(user?.id, "network")
+        : undefined,
+    [isDemo, user?.id]
+  );
+
   const [pendingDeepLinkId, setPendingDeepLinkId] = useState<string | null>(urlContactId);
-  const [projects, setProjects] = useState<Pick<Project, "id" | "name" | "color">[]>([]);
+  const [projects, setProjects] = useState<Pick<Project, "id" | "name" | "color">[]>(
+    () => cachedNetwork?.projects ?? []
+  );
   const [contactModalOpen, setContactModalOpen] = useState(false);
 
   // CRM State: persistent localStorage in demo mode, pure React state in production
@@ -55,7 +72,9 @@ function NetworkCrmPageContent() {
         ? generateDemoContacts(new Date(LEGACY_CRM_DEMO_SEED_ISO))
         : []
   );
-  const [prodContacts, setProdContacts] = useState<CRMContactWithInteractions[]>([]);
+  const [prodContacts, setProdContacts] = useState<CRMContactWithInteractions[]>(
+    () => cachedNetwork?.contacts ?? []
+  );
   const contacts = isDemo ? demoContacts : prodContacts;
   const setContacts = isDemo ? setDemoContacts : setProdContacts;
   const [referenceDate, setReferenceDate] = useState<Date>(
@@ -115,9 +134,17 @@ function NetworkCrmPageContent() {
         getProjectsAction(),
       ]);
 
+      const existingNet = getWorkspaceCache<{
+        contacts: CRMContactWithInteractions[];
+        projects: Pick<Project, "id" | "name" | "color">[];
+      }>(user?.id, "network");
+      let loadedContacts = existingNet?.contacts ?? [];
+      let loadedProjects = existingNet?.projects ?? [];
+
       if (contactsRes.status === "fulfilled") {
         if (contactsRes.value.success) {
-          setProdContacts(contactsRes.value.contacts || []);
+          loadedContacts = contactsRes.value.contacts || [];
+          setProdContacts(loadedContacts);
         } else if (contactsRes.value.error) {
           toast.error(contactsRes.value.error);
         }
@@ -126,14 +153,22 @@ function NetworkCrmPageContent() {
       }
 
       if (projectsRes.status === "fulfilled" && projectsRes.value.success && projectsRes.value.projects) {
-        setProjects(
-          projectsRes.value.projects.map((p) => ({ id: p.id, name: p.name, color: p.color }))
-        );
+        loadedProjects = projectsRes.value.projects.map((p) => ({
+          id: p.id,
+          name: p.name,
+          color: p.color,
+        }));
+        setProjects(loadedProjects);
       }
+
+      setWorkspaceCache(user?.id, "network", {
+        contacts: loadedContacts,
+        projects: loadedProjects,
+      });
     }
 
     loadNetworkData();
-  }, [isDemo]);
+  }, [isDemo, user?.id]);
 
   // Ensure body scroll is unlocked and viewport starts at top on mount
   useEffect(() => {

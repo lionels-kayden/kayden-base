@@ -39,7 +39,7 @@ import {
   peekStoredItem,
   setStoredItem,
 } from "@/lib/offline/local-persistence";
-import { WORKSPACE_DATA_CHANGED_EVENT } from "@/components/layout/quick-capture-modal";
+import { WORKSPACE_DATA_CHANGED_EVENT } from "@/components/layout/workspace-events";
 import { getInitialCalendarSeed } from "@/features/calendar/demo-seed";
 import { generateDemoHabits } from "@/features/habits/demo-seed";
 import { generateDemoNotes } from "@/features/notes/demo-seed";

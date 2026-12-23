@@ -11,18 +11,20 @@ import {
   peekStoredItem,
   appendStoredItem,
 } from "@/lib/offline/local-persistence";
-import { getProjectsAction } from "@/features/boards/actions";
 import {
-  getUnscheduledBacklogAction,
-  createPersonalTaskAction,
-} from "@/features/calendar/actions";
-import { getContactsAction } from "@/features/crm/actions";
+  getWorkspaceCache,
+  setWorkspaceCache,
+} from "@/lib/cache/workspace-cache";
+import {
+  getNotesBootstrapAction,
+  type NotesBootstrapPayload,
+} from "@/features/workspace/bootstrap-actions";
+import { createPersonalTaskAction } from "@/features/calendar/actions";
 import {
   NotesNavigationRail,
   SecondBrainWorkspaceView,
 } from "@/features/notes/components/notes-navigation-rail";
 import { NotesFeedList } from "@/features/notes/components/notes-feed-list";
-import { MarkdownNoteEditor } from "@/features/notes/components/markdown-note-editor";
 import { useSecondBrain } from "@/features/notes/hooks/use-second-brain";
 import { generateDemoNotebooks, generateDemoNotes } from "@/features/notes/demo-seed";
 import {
@@ -30,11 +32,8 @@ import {
   NoteTemplateId,
   parseImportedMarkdown,
 } from "@/features/notes/utils/second-brain-utils";
-import { exportNotesAsObsidianZip } from "@/features/notes/utils/obsidian-bundle";
 import type { ClipUrlOptions } from "@/features/notes/components/web-clipper-modal";
 import {
-  getNotesAction,
-  getNotebooksAction,
   saveNoteAction,
   deleteNoteAction,
   togglePinNoteAction,
@@ -46,6 +45,19 @@ import {
   addNoteAttachmentAction,
   deleteNoteAttachmentAction,
 } from "@/features/notes/actions";
+
+const MarkdownNoteEditor = dynamic(
+  () =>
+    import("@/features/notes/components/markdown-note-editor").then(
+      (m) => m.MarkdownNoteEditor
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex-1 rounded-xl border border-border/60 bg-card/40 animate-pulse min-h-[320px]" />
+    ),
+  }
+);
 import type {
   CreateNoteInput,
   CreateNotebookInput,
@@ -193,7 +205,7 @@ function NotesPageContent() {
     }
   }, [deepLinkedNoteId, notes, setActiveNoteId]);
 
-  // Load cross-module link targets (Projects, Cards, CRM Contacts)
+  // Initial Data Fetch + cross-module link targets (single round-trip + SWR cache)
   useEffect(() => {
     if (isDemo) {
       const demoProjects = peekStoredItem<Project[]>(DEMO_STORAGE_KEYS.BOARDS_PROJECTS, []);
@@ -209,72 +221,45 @@ function NotesPageContent() {
       return;
     }
 
-    async function loadLinkTargets() {
-      const [projRes, backlogRes, crmRes] = await Promise.allSettled([
-        getProjectsAction(),
-        getUnscheduledBacklogAction(),
-        getContactsAction(),
-      ]);
+    const cached = getWorkspaceCache<NotesBootstrapPayload>(user?.id, "notes");
+    if (cached) {
+      setNotebooks(cached.notebooks);
+      setNotes(cached.notes);
+      setActiveNoteId((prev) => prev || (cached.notes.length > 0 ? cached.notes[0].id : null));
+      setLinkedProjects(cached.linkedProjects);
+      setLinkedCards(cached.linkedCards);
+      setLinkedContacts(cached.linkedContacts);
+    }
 
-      if (projRes.status === "fulfilled" && projRes.value.success) {
-        setLinkedProjects(
-          (projRes.value.projects || []).map((p) => ({
-            id: p.id,
-            name: p.name,
-            color: p.color,
-          }))
-        );
-      }
-      if (backlogRes.status === "fulfilled" && backlogRes.value.success) {
-        setLinkedCards(
-          (backlogRes.value.cards || []).map((c) => ({ id: c.id, title: c.title }))
-        );
-      }
-      if (crmRes.status === "fulfilled" && crmRes.value.success) {
-        setLinkedContacts(
-          (crmRes.value.contacts || []).map((ct) => ({
-            id: ct.id,
-            full_name: ct.full_name,
-          }))
-        );
+    let cancelled = false;
+    async function loadNotesBootstrap() {
+      try {
+        const res = await getNotesBootstrapAction();
+        if (cancelled) return;
+        if (res.success && res.data) {
+          const d = res.data;
+          setNotebooks(d.notebooks);
+          setNotes(d.notes);
+          setActiveNoteId((prev) => prev || (d.notes.length > 0 ? d.notes[0].id : null));
+          setLinkedProjects(d.linkedProjects);
+          setLinkedCards(d.linkedCards);
+          setLinkedContacts(d.linkedContacts);
+          setWorkspaceCache<NotesBootstrapPayload>(user?.id, "notes", d);
+        } else if (res.error) {
+          toast.error(res.error);
+        }
+      } catch {
+        if (!cancelled) {
+          toast.error("Không thể tải dữ liệu Second Brain.");
+        }
       }
     }
 
-    loadLinkTargets();
-  }, [isDemo]);
-
-  // Initial Data Fetch (production mode only)
-  useEffect(() => {
-    if (isDemo) return;
-
-    async function loadData() {
-      try {
-        const nbRes = await getNotebooksAction();
-        if (nbRes.success) {
-          setNotebooks(nbRes.notebooks || []);
-        } else if (nbRes.error) {
-          toast.error(nbRes.error);
-        }
-      } catch {
-        toast.error("Không thể tải danh sách sổ tay.");
-      }
-
-      try {
-        const notesRes = await getNotesAction({ includeArchived: true });
-        if (notesRes.success) {
-          const loaded = notesRes.notes || [];
-          setNotes(loaded);
-          setActiveNoteId(loaded.length > 0 ? loaded[0].id : null);
-        } else if (notesRes.error) {
-          toast.error(notesRes.error);
-        }
-      } catch {
-        toast.error("Không thể tải danh sách ghi chú.");
-      }
-    }
-
-    loadData();
-  }, [isDemo, setNotebooks, setNotes, setActiveNoteId]);
+    loadNotesBootstrap();
+    return () => {
+      cancelled = true;
+    };
+  }, [isDemo, user?.id, setNotebooks, setNotes, setActiveNoteId]);
 
   // Convert Markdown checklist item directly to a Personal Task (Calendar Backlog)
   const handleConvertChecklistToTask = async (
@@ -682,11 +667,14 @@ function NotesPageContent() {
     }
   };
 
-  const handleExportObsidianZip = () => {
+  const handleExportObsidianZip = async () => {
     if (notes.length === 0) {
       toast.info("Chưa có ghi chú nào để xuất.");
       return;
     }
+    const { exportNotesAsObsidianZip } = await import(
+      "@/features/notes/utils/obsidian-bundle"
+    );
     exportNotesAsObsidianZip(notes, notebooksWithLiveCounts);
     toast.success(`Đã xuất gói Obsidian (${notes.length} ghi chú)!`);
   };

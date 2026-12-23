@@ -24,6 +24,14 @@ import {
   CalendarEvent,
 } from "@/types/database.types";
 import {
+  getWorkspaceCache,
+  setWorkspaceCache,
+} from "@/lib/cache/workspace-cache";
+import {
+  getBoardsBootstrapAction,
+  type BoardsBootstrapPayload,
+} from "@/features/workspace/bootstrap-actions";
+import {
   getProjectsAction,
   getProjectByIdAction,
   getProjectMembersAction,
@@ -118,7 +126,15 @@ function BoardsPageContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
 
-  const [isLoading, setIsLoading] = useState(!isDemo);
+  const cachedBoards = useMemo(
+    () =>
+      !isDemo
+        ? getWorkspaceCache<BoardsBootstrapPayload>(user?.id, "boards")
+        : undefined,
+    [isDemo, user?.id]
+  );
+
+  const [isLoading, setIsLoading] = useState(!isDemo && !cachedBoards);
   const [demoProjects, setDemoProjects] = useLocalPersistentState<Project[]>(
     DEMO_STORAGE_KEYS.BOARDS_PROJECTS,
     () => []
@@ -144,12 +160,12 @@ function BoardsPageContent() {
     () => []
   );
 
-  const [prodProjects, setProdProjects] = useState<Project[]>([]);
-  const [prodBoards, setProdBoards] = useState<Board[]>([]);
-  const [prodLists, setProdLists] = useState<KanbanList[]>([]);
-  const [prodCards, setProdCards] = useState<KanbanCardWithDetails[]>([]);
-  const [prodLabels, setProdLabels] = useState<BoardLabel[]>([]);
-  const [prodMembers, setProdMembers] = useState<ProjectMemberWithProfile[]>([]);
+  const [prodProjects, setProdProjects] = useState<Project[]>(() => cachedBoards?.projects ?? []);
+  const [prodBoards, setProdBoards] = useState<Board[]>(() => cachedBoards?.boards ?? []);
+  const [prodLists, setProdLists] = useState<KanbanList[]>(() => cachedBoards?.lists ?? []);
+  const [prodCards, setProdCards] = useState<KanbanCardWithDetails[]>(() => cachedBoards?.cards ?? []);
+  const [prodLabels, setProdLabels] = useState<BoardLabel[]>(() => cachedBoards?.labels ?? []);
+  const [prodMembers, setProdMembers] = useState<ProjectMemberWithProfile[]>(() => cachedBoards?.members ?? []);
 
   const projects = isDemo ? demoProjects : prodProjects;
   const setProjects = isDemo ? setDemoProjects : setProdProjects;
@@ -165,10 +181,10 @@ function BoardsPageContent() {
   const setMembers = isDemo ? setDemoMembers : setProdMembers;
 
   const [selectedProjectId, setSelectedProjectId] = useState<string>(
-    () => (isDemo ? demoProjects[0]?.id || "" : "")
+    () => (isDemo ? demoProjects[0]?.id || "" : cachedBoards?.selectedProjectId || "")
   );
   const [selectedBoardId, setSelectedBoardId] = useState<string>(
-    () => (isDemo ? demoBoards[0]?.id || "" : "")
+    () => (isDemo ? demoBoards[0]?.id || "" : cachedBoards?.selectedBoardId || "")
   );
   const [isSwitchingBoard, setIsSwitchingBoard] = useState(false);
   const [isQuickCardDialogOpen, setIsQuickCardDialogOpen] = useState(false);
@@ -287,65 +303,30 @@ function BoardsPageContent() {
     dueDate: "all",
   });
 
-  // Load user projects (in Supabase mode, handle empty arrays cleanly without leaving demo seed)
+  // Load user projects + active board in a single round-trip bootstrap call
   const loadData = useCallback(async (preferredProjectId?: string, preferredBoardId?: string) => {
     if (isDemo) {
       setIsLoading(false);
       return;
     }
 
-    setIsLoading(true);
+    const existingCache = getWorkspaceCache<BoardsBootstrapPayload>(user?.id, "boards");
+    if (!existingCache) {
+      setIsLoading(true);
+    }
     try {
-      const res = await getProjectsAction();
-      if (res.success) {
-        const fetchedProjects = res.projects || [];
-        if (fetchedProjects.length === 0) {
-          setProjects([]);
-          setSelectedProjectId("");
-          setBoards([]);
-          setSelectedBoardId("");
-          setLists([]);
-          setCards([]);
-          setLabels([]);
-          setMembers([]);
-          return;
-        }
-
-        const currentProject =
-          (preferredProjectId ? fetchedProjects.find((p) => p.id === preferredProjectId) : undefined) ||
-          fetchedProjects[0];
-        const projectDetails = await getProjectByIdAction(currentProject.id);
-        const fetchedBoards = projectDetails.success ? projectDetails.boards || [] : [];
-        const fetchedMembers = projectDetails.success ? projectDetails.members || [] : [];
-
-        let fetchedLists: KanbanList[] = [];
-        let fetchedCards: KanbanCardWithDetails[] = [];
-        let fetchedLabels: BoardLabel[] = [];
-        let nextBoardId = "";
-
-        if (fetchedBoards.length > 0) {
-          nextBoardId =
-            (preferredBoardId ? fetchedBoards.find((b) => b.id === preferredBoardId)?.id : undefined) ||
-            fetchedBoards[0].id;
-          const [bLists, bCards, bLabels] = await Promise.all([
-            getBoardListsAction(nextBoardId),
-            getBoardCardsAction(nextBoardId),
-            getBoardLabelsAction(nextBoardId),
-          ]);
-          fetchedLists = bLists.lists || [];
-          fetchedCards = bCards.cards || [];
-          fetchedLabels = bLabels.labels || [];
-        }
-
-        // Batch all updates together after fetches complete
-        setProjects(fetchedProjects);
-        setSelectedProjectId(currentProject.id);
-        setMembers(fetchedMembers);
-        setBoards(fetchedBoards);
-        setSelectedBoardId(nextBoardId);
-        setLists(fetchedLists);
-        setCards(fetchedCards);
-        setLabels(fetchedLabels);
+      const res = await getBoardsBootstrapAction(preferredProjectId, preferredBoardId);
+      if (res.success && res.data) {
+        const d = res.data;
+        setProjects(d.projects);
+        setSelectedProjectId(d.selectedProjectId);
+        setMembers(d.members);
+        setBoards(d.boards);
+        setSelectedBoardId(d.selectedBoardId);
+        setLists(d.lists);
+        setCards(d.cards);
+        setLabels(d.labels);
+        setWorkspaceCache<BoardsBootstrapPayload>(user?.id, "boards", d);
       } else if (res.error) {
         toast.error(res.error);
       }
@@ -355,7 +336,7 @@ function BoardsPageContent() {
     } finally {
       setIsLoading(false);
     }
-  }, [isDemo, setProjects, setBoards, setLists, setCards, setLabels, setMembers]);
+  }, [isDemo, user?.id, setProjects, setBoards, setLists, setCards, setLabels, setMembers]);
 
   useEffect(() => {
     if (!isLocalDemoMode()) {

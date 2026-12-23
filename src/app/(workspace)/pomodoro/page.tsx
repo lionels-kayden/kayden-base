@@ -75,7 +75,7 @@ import {
 } from "@/features/calendar/actions";
 import { getInitialCalendarSeed } from "@/features/calendar/demo-seed";
 import { useAuthUser } from "@/features/auth/hooks/use-auth-user";
-import { WORKSPACE_DATA_CHANGED_EVENT } from "@/components/layout/quick-capture-modal";
+import { WORKSPACE_DATA_CHANGED_EVENT } from "@/components/layout/workspace-events";
 import {
   useLocalPersistentState,
   DEMO_STORAGE_KEYS,

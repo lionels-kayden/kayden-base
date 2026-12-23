@@ -6,6 +6,10 @@ import {
   DEMO_STORAGE_KEYS,
   isWorkspaceBlankMode,
 } from "@/lib/offline/local-persistence";
+import {
+  getWorkspaceCache,
+  setWorkspaceCache,
+} from "@/lib/cache/workspace-cache";
 import { isLocalDemoMode } from "@/lib/demo-mode";
 import { useAuthUser } from "@/features/auth/hooks/use-auth-user";
 import { enqueueOfflineMutation } from "@/lib/offline/sync-engine";
@@ -43,7 +47,9 @@ export default function DailyHabitsPage() {
         ? generateDemoHabits(new Date(LEGACY_HABIT_DEMO_SEED_ISO))
         : []
   );
-  const [prodHabits, setProdHabits] = useState<HabitWithLogs[]>([]);
+  const [prodHabits, setProdHabits] = useState<HabitWithLogs[]>(() =>
+    !isDemo ? getWorkspaceCache<HabitWithLogs[]>(user?.id, "habits") ?? [] : []
+  );
   const habits = isDemo ? demoHabits : prodHabits;
   const setHabits = isDemo ? setDemoHabits : setProdHabits;
 
@@ -105,7 +111,9 @@ export default function DailyHabitsPage() {
       try {
         const habitsRes = await getHabitsAction(true);
         if (habitsRes.success) {
-          setProdHabits(habitsRes.habits || []);
+          const next = habitsRes.habits || [];
+          setProdHabits(next);
+          setWorkspaceCache<HabitWithLogs[]>(user?.id, "habits", next);
         } else if (habitsRes.error) {
           toast.error(habitsRes.error);
         }
@@ -115,7 +123,7 @@ export default function DailyHabitsPage() {
     }
 
     loadHabits();
-  }, [isDemo]);
+  }, [isDemo, user?.id]);
 
   // Ensure body scroll is unlocked and viewport starts at top on mount
   useEffect(() => {

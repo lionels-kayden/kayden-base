@@ -6,8 +6,10 @@ import { usePathname } from "next/navigation";
 import { Search, WifiOff, RefreshCw, Plus, Mic } from "lucide-react";
 import { ThemeToggle } from "./theme-toggle";
 import { NotificationCenter } from "./notification-center";
-import { COMMAND_PALETTE_OPEN_EVENT } from "./command-palette";
-import { QUICK_CAPTURE_OPEN_EVENT } from "./quick-capture-modal";
+import {
+  COMMAND_PALETTE_OPEN_EVENT,
+  QUICK_CAPTURE_OPEN_EVENT,
+} from "./workspace-events";
 import { VOICE_ASSISTANT_OPEN_EVENT } from "./floating-voice-button";
 import {
   useConnectivityStore,

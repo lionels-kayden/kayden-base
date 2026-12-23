@@ -29,11 +29,14 @@ import {
 } from "lucide-react";
 import { NotificationCenter } from "./notification-center";
 import { ThemeToggle } from "./theme-toggle";
-import { COMMAND_PALETTE_OPEN_EVENT, SIDEBAR_TOGGLE_EVENT } from "./command-palette";
-import { QUICK_CAPTURE_OPEN_EVENT } from "./quick-capture-modal";
+import {
+  COMMAND_PALETTE_OPEN_EVENT,
+  SIDEBAR_TOGGLE_EVENT,
+  QUICK_CAPTURE_OPEN_EVENT,
+} from "./workspace-events";
 import { usePwaInstall } from "@/hooks/use-pwa-install";
 import { cn } from "@/lib/utils";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   useConnectivityStore,
   subscribeConnectivity,
@@ -78,9 +81,23 @@ const navigationGroups = [
 
 const SIDEBAR_COLLAPSE_STORAGE_KEY = "workspace_os_sidebar_collapsed";
 
+const PRIMARY_PREFETCH_ROUTES = new Set([
+  "/dashboard",
+  "/boards",
+  "/tasks",
+  "/calendar",
+  "/finance",
+]);
+
 export function Sidebar() {
   const pathname = usePathname();
   const router = useRouter();
+  const prefetchedRef = useRef<Set<string>>(new Set());
+  const handlePrefetch = (href: string) => {
+    if (prefetchedRef.current.has(href)) return;
+    prefetchedRef.current.add(href);
+    router.prefetch(href);
+  };
   const { user, profile } = useAuthUser();
   const { isUnlocked, lock, hydrate } = useSecurityLock();
   const { canInstall, isInstalled, promptInstall } = usePwaInstall();
@@ -306,7 +323,9 @@ export function Sidebar() {
                   <Link
                     key={item.href}
                     href={item.href}
-                    prefetch={false}
+                    prefetch={PRIMARY_PREFETCH_ROUTES.has(item.href)}
+                    onMouseEnter={() => handlePrefetch(item.href)}
+                    onFocus={() => handlePrefetch(item.href)}
                     aria-label={item.name}
                     title={item.name}
                     className={cn(

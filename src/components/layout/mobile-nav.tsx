@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -32,7 +32,7 @@ import { useNotificationsStore } from "@/features/integrations/use-notifications
 import { isLocalDemoMode } from "@/lib/demo-mode";
 import { clearAllLocalUserCache } from "@/lib/offline/local-persistence";
 import { ThemeToggle } from "./theme-toggle";
-import { COMMAND_PALETTE_OPEN_EVENT } from "./command-palette";
+import { COMMAND_PALETTE_OPEN_EVENT } from "./workspace-events";
 import { usePwaInstall } from "@/hooks/use-pwa-install";
 import { usePomodoroStore } from "@/features/pomodoro/store/use-pomodoro-store";
 import { toast } from "sonner";
@@ -58,6 +58,12 @@ const moreMobileItems = [
 export function MobileNav() {
   const pathname = usePathname();
   const router = useRouter();
+  const prefetchedRef = useRef<Set<string>>(new Set());
+  const handlePrefetch = (href: string) => {
+    if (prefetchedRef.current.has(href)) return;
+    prefetchedRef.current.add(href);
+    router.prefetch(href);
+  };
   const [moreOpen, setMoreOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const { isUnlocked, lock } = useSecurityLock();
@@ -172,6 +178,8 @@ export function MobileNav() {
                     key={item.href}
                     href={item.href}
                     prefetch={false}
+                    onMouseEnter={() => handlePrefetch(item.href)}
+                    onTouchStart={() => handlePrefetch(item.href)}
                     onClick={() => setMoreOpen(false)}
                     className={cn(
                       "flex items-center gap-2.5 p-3 rounded-xl border text-xs font-medium transition-colors",
@@ -246,7 +254,8 @@ export function MobileNav() {
             <Link
               key={item.href}
               href={item.href}
-              prefetch={false}
+              prefetch={true}
+              onTouchStart={() => handlePrefetch(item.href)}
               className={cn(
                 "flex flex-col items-center justify-center flex-1 py-1 text-[11px] font-medium transition-colors",
                 isActive ? "text-primary" : "text-muted-foreground hover:text-foreground"
