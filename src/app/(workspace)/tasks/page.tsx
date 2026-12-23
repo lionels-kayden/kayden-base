@@ -68,6 +68,8 @@ import {
 import {
   getWorkspaceCache,
   readWorkspaceDiskCache,
+  readWorkspaceUiState,
+  saveWorkspaceUiState,
   setWorkspaceCache,
 } from "@/lib/cache/workspace-cache";
 import {
@@ -342,6 +344,22 @@ function PersonalTasksContent() {
 
   // View, Filter & Sort state
   const [activeTab, setActiveTab] = useState<TaskViewTab>("open");
+  const tabHydratedRef = useRef(false);
+
+  useEffect(() => {
+    if (!searchParams.get("tab") && !searchParams.get("taskId")) {
+      const savedTab = readWorkspaceUiState<string>(user?.id, "tasks_tab");
+      if (savedTab && VALID_TABS.includes(savedTab as TaskViewTab)) {
+        setActiveTab(savedTab as TaskViewTab);
+      }
+    }
+    tabHydratedRef.current = true;
+  }, [user?.id, searchParams]);
+
+  useEffect(() => {
+    if (!tabHydratedRef.current) return;
+    saveWorkspaceUiState(user?.id, "tasks_tab", activeTab);
+  }, [user?.id, activeTab]);
   const [searchQuery, setSearchQuery] = useState("");
   const [priorityFilter, setPriorityFilter] = useState<TaskPriority | "all">("all");
   const [projectFilter, setProjectFilter] = useState<string>("all");

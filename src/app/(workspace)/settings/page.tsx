@@ -85,6 +85,10 @@ import {
   NotificationChannel,
   TransactionWithDetails,
 } from "@/types/database.types";
+import {
+  readWorkspaceUiState,
+  saveWorkspaceUiState,
+} from "@/lib/cache/workspace-cache";
 import { GoogleWorkspaceSyncPanel, AIBriefingCenterModal } from "@/features/integrations";
 
 interface AIKeySummary {
@@ -253,6 +257,22 @@ export default function SettingsPage() {
   const [isExportingBackup, setIsExportingBackup] = useState(false);
   const [isExportingMarkdown, setIsExportingMarkdown] = useState(false);
   const [isExportingCsv, setIsExportingCsv] = useState(false);
+  const [activeTab, setActiveTab] = useState<string>("profile");
+  const tabHydratedRef = useRef(false);
+
+  useEffect(() => {
+    const saved = readWorkspaceUiState<string>(user?.id, "settings_tab");
+    const allowed = new Set(["profile", "ai", "google", "security", "notifications", "data"]);
+    if (saved && allowed.has(saved)) {
+      setActiveTab(saved);
+    }
+    tabHydratedRef.current = true;
+  }, [user?.id]);
+
+  const handleSettingsTabChange = (next: string) => {
+    setActiveTab(next);
+    saveWorkspaceUiState(user?.id, "settings_tab", next);
+  };
   const backupFileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -1082,7 +1102,7 @@ export default function SettingsPage() {
         </p>
       </div>
 
-      <Tabs defaultValue="profile" className="space-y-6">
+      <Tabs value={activeTab} onValueChange={handleSettingsTabChange} className="space-y-6">
         <TabsList className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 h-auto p-1.5 gap-1 bg-muted/60">
           <TabsTrigger value="profile" className="py-2 px-2 space-x-1.5 text-xs font-semibold overflow-hidden">
             <User className="h-3.5 w-3.5 shrink-0" />

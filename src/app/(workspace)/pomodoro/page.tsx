@@ -34,6 +34,8 @@ import type { ChimeSoundType } from "@/features/pomodoro/lib/focus-studio-utils"
 import {
   getWorkspaceCache,
   readWorkspaceDiskCache,
+  readWorkspaceUiState,
+  saveWorkspaceUiState,
   setWorkspaceCache,
 } from "@/lib/cache/workspace-cache";
 import {
@@ -276,6 +278,22 @@ function PomodoroStudioContent() {
   );
 
   const [activeTab, setActiveTab] = useState<string>("studio");
+  const tabHydratedRef = useRef(false);
+
+  useEffect(() => {
+    if (!paramAction && !paramCardId && !paramTaskId) {
+      const saved = readWorkspaceUiState<string>(user?.id, "pomodoro_tab");
+      if (saved && (saved === "studio" || saved === "analytics" || saved === "settings")) {
+        setActiveTab(saved);
+      }
+    }
+    tabHydratedRef.current = true;
+  }, [user?.id, paramAction, paramCardId, paramTaskId]);
+
+  useEffect(() => {
+    if (!tabHydratedRef.current) return;
+    saveWorkspaceUiState(user?.id, "pomodoro_tab", activeTab);
+  }, [user?.id, activeTab]);
   const [isZenMode, setIsZenMode] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(!isDemo && !cachedPomodoro);
   const [rangeDays, setRangeDays] = useState<7 | 14 | 30>(7);

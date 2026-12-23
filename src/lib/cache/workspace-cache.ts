@@ -16,6 +16,7 @@ export type WorkspaceCacheSlice =
 
 const DEFAULT_MAX_AGE_MS = 45_000;
 const DISK_CACHE_PREFIX = "kb_swr_v1:";
+const UI_STATE_PREFIX = "kb_ui_v1:";
 const DISK_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 const MAX_DISK_ENTRY_CHARS = 400_000; // ~400 KB safety cap per slice
 
@@ -134,7 +135,7 @@ function clearAllDiskCache(): void {
     const keysToDelete: string[] = [];
     for (let i = 0; i < window.localStorage.length; i++) {
       const key = window.localStorage.key(i);
-      if (key && key.startsWith(DISK_CACHE_PREFIX)) {
+      if (key && (key.startsWith(DISK_CACHE_PREFIX) || key.startsWith(UI_STATE_PREFIX))) {
         keysToDelete.push(key);
       }
     }
@@ -348,4 +349,38 @@ export function clearAllWorkspaceCache(): void {
   clearAllDiskCache();
   if (typeof window === "undefined") return;
   getWorkspaceQueryClient().clear();
+}
+
+/**
+ * Persists lightweight UI state (active project/board/tab/view mode) per user.
+ * Strictly client-side (call inside useEffect or event handlers to avoid hydration mismatch).
+ */
+export function readWorkspaceUiState<T>(
+  userId: string | null | undefined,
+  pageKey: string
+): T | undefined {
+  if (typeof window === "undefined") return undefined;
+  try {
+    const raw = window.localStorage.getItem(`${UI_STATE_PREFIX}${userId || "local"}:${pageKey}`);
+    if (!raw) return undefined;
+    return JSON.parse(raw) as T;
+  } catch {
+    return undefined;
+  }
+}
+
+export function saveWorkspaceUiState<T>(
+  userId: string | null | undefined,
+  pageKey: string,
+  value: T
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      `${UI_STATE_PREFIX}${userId || "local"}:${pageKey}`,
+      JSON.stringify(value)
+    );
+  } catch {
+    // ignore quota errors
+  }
 }

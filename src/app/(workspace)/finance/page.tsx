@@ -23,6 +23,8 @@ import { TransactionsLedger } from "@/features/finance/components/transactions-l
 import { useAuthUser } from "@/features/auth/hooks/use-auth-user";
 import {
   getWorkspaceCache,
+  readWorkspaceUiState,
+  saveWorkspaceUiState,
   setWorkspaceCache,
 } from "@/lib/cache/workspace-cache";
 import {
@@ -229,6 +231,35 @@ function FinanceDashboardContent() {
   );
 
   const [activeTab, setActiveTab] = useState<string>("ledger");
+  const tabHydratedRef = React.useRef(false);
+
+  useEffect(() => {
+    const hasDeepLink =
+      Boolean(searchParams.get("desc")) ||
+      Boolean(searchParams.get("amount")) ||
+      Boolean(searchParams.get("action"));
+    if (!hasDeepLink) {
+      const saved = readWorkspaceUiState<string>(user?.id, "finance_tab");
+      const allowed = new Set([
+        "ledger",
+        "analytics",
+        "splits",
+        "subscriptions",
+        "projects",
+        "savings",
+        "yearly",
+      ]);
+      if (saved && allowed.has(saved)) {
+        setActiveTab(saved);
+      }
+    }
+    tabHydratedRef.current = true;
+  }, [user?.id, searchParams]);
+
+  useEffect(() => {
+    if (!tabHydratedRef.current) return;
+    saveWorkspaceUiState(user?.id, "finance_tab", activeTab);
+  }, [user?.id, activeTab]);
   const [isLoading, setIsLoading] = useState<boolean>(!isDemo && !cachedFinance);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
 

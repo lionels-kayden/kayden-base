@@ -26,6 +26,8 @@ import {
 import {
   getWorkspaceCache,
   readWorkspaceDiskCache,
+  readWorkspaceUiState,
+  saveWorkspaceUiState,
   setWorkspaceCache,
 } from "@/lib/cache/workspace-cache";
 import {
@@ -245,27 +247,40 @@ function BoardsPageContent() {
     return dedupeById(boards.filter((b) => b.project_id === selectedProjectId));
   }, [boards, selectedProjectId]);
 
-  // Sync selected project: must exist in projects
+  // Sync selected project: must exist in projects (prefer saved UI project before falling back to [0])
   useEffect(() => {
     if (projects.length > 0) {
       if (!selectedProjectId || !projects.some((p) => p.id === selectedProjectId)) {
-        setSelectedProjectId(projects[0].id);
+        const saved = readWorkspaceUiState<{ projectId?: string }>(user?.id, "boards");
+        const preferred =
+          saved?.projectId && projects.some((p) => p.id === saved.projectId)
+            ? saved.projectId
+            : projects[0].id;
+        setSelectedProjectId(preferred);
       }
-    } else {
+    } else if (!isDemo && !isLoading) {
       setSelectedProjectId("");
     }
-  }, [projects, selectedProjectId]);
+  }, [projects, selectedProjectId, user?.id, isDemo, isLoading]);
 
-  // Sync selected board: must belong to the active project's boards!
+  // Sync selected board: must belong to the active project's boards (prefer saved UI board before [0])
   useEffect(() => {
     if (projectBoards.length > 0) {
       if (!selectedBoardId || !projectBoards.some((b) => b.id === selectedBoardId)) {
-        setSelectedBoardId(projectBoards[0].id);
+        const saved = readWorkspaceUiState<{ projectId?: string; boardId?: string }>(
+          user?.id,
+          "boards"
+        );
+        const preferred =
+          saved?.boardId && projectBoards.some((b) => b.id === saved.boardId)
+            ? saved.boardId
+            : projectBoards[0].id;
+        setSelectedBoardId(preferred);
       }
-    } else {
+    } else if (!isDemo && !isLoading) {
       setSelectedBoardId("");
     }
-  }, [projectBoards, selectedBoardId]);
+  }, [projectBoards, selectedBoardId, user?.id, isDemo, isLoading]);
 
   // Derived: lists strictly belonging to the active board
   const currentBoardLists = useMemo(() => {
@@ -283,6 +298,109 @@ function BoardsPageContent() {
 
   // Modals & View Mode
   const [viewMode, setViewMode] = useState<"kanban" | "table">("kanban");
+  const uiHydratedRef = useRef(false);
+  const latestStateRef = useRef({
+    projects,
+    boards,
+    members,
+    lists,
+    cards,
+    labels,
+    selectedProjectId,
+    selectedBoardId,
+    viewMode,
+  });
+  latestStateRef.current = {
+    projects,
+    boards,
+    members,
+    lists,
+    cards,
+    labels,
+    selectedProjectId,
+    selectedBoardId,
+    viewMode,
+  };
+
+  // Restore saved active project, board tab, and viewMode on mount (hydration safe)
+  useEffect(() => {
+    const saved = readWorkspaceUiState<{
+      projectId?: string;
+      boardId?: string;
+      viewMode?: "kanban" | "table";
+    }>(user?.id, "boards");
+    if (saved) {
+      if (saved.viewMode === "kanban" || saved.viewMode === "table") {
+        setViewMode(saved.viewMode);
+      }
+      if (isDemo) {
+        if (saved.projectId && demoProjects.some((p) => p.id === saved.projectId)) {
+          setSelectedProjectId(saved.projectId);
+          if (
+            saved.boardId &&
+            demoBoards.some(
+              (b) => b.id === saved.boardId && b.project_id === saved.projectId
+            )
+          ) {
+            setSelectedBoardId(saved.boardId);
+          }
+        }
+      }
+    }
+    uiHydratedRef.current = true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isDemo, user?.id]);
+
+  // Persist active project, board tab, and viewMode whenever user switches (never overwrite during empty hydration)
+  useEffect(() => {
+    if (!uiHydratedRef.current) return;
+    if (isLoading) return;
+    if (projects.length === 0 && boards.length === 0) return;
+    const validProject =
+      selectedProjectId && projects.some((p) => p.id === selectedProjectId)
+        ? selectedProjectId
+        : undefined;
+    const validBoard =
+      selectedBoardId && boards.some((b) => b.id === selectedBoardId)
+        ? selectedBoardId
+        : undefined;
+    if (!validProject && !validBoard && viewMode === "kanban") return;
+    const existing = readWorkspaceUiState<{
+      projectId?: string;
+      boardId?: string;
+      viewMode?: "kanban" | "table";
+    }>(user?.id, "boards");
+    saveWorkspaceUiState(user?.id, "boards", {
+      projectId: validProject ?? existing?.projectId,
+      boardId: validBoard ?? existing?.boardId,
+      viewMode,
+    });
+  }, [user?.id, isLoading, projects, boards, selectedProjectId, selectedBoardId, viewMode]);
+
+  // Keep both main "boards" snapshot and per-board snapshot fresh after edits/realtime updates
+  useEffect(() => {
+    if (isDemo || isLoading || !selectedProjectId || !selectedBoardId) return;
+    const timer = window.setTimeout(() => {
+      const s = latestStateRef.current;
+      setWorkspaceCache(user?.id, "boards", {
+        projects: s.projects,
+        selectedProjectId: s.selectedProjectId,
+        members: s.members,
+        boards: s.boards,
+        selectedBoardId: s.selectedBoardId,
+        lists: s.lists,
+        cards: s.cards,
+        labels: s.labels,
+      });
+      setWorkspaceCache(
+        user?.id,
+        "boards",
+        { lists: s.lists, cards: s.cards, labels: s.labels },
+        `board:${s.selectedBoardId}`
+      );
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [isDemo, isLoading, user?.id, selectedProjectId, selectedBoardId, lists, cards, labels]);
   const [isNewProjectModalOpen, setIsNewProjectModalOpen] = useState(false);
   const [isNewBoardModalOpen, setIsNewBoardModalOpen] = useState(false);
   const [selectedCardForModal, setSelectedCardForModal] = useState<KanbanCardWithDetails | null>(null);
@@ -304,31 +422,61 @@ function BoardsPageContent() {
     dueDate: "all",
   });
 
-  // Load user projects + active board in a single round-trip bootstrap call
+  // Load user projects + last active board in a single round-trip bootstrap call
   const loadData = useCallback(async (preferredProjectId?: string, preferredBoardId?: string) => {
     if (isDemo) {
       setIsLoading(false);
       return;
     }
 
+    const savedUi = readWorkspaceUiState<{
+      projectId?: string;
+      boardId?: string;
+      viewMode?: "kanban" | "table";
+    }>(user?.id, "boards");
+    const targetProjectId = preferredProjectId ?? savedUi?.projectId;
+    const targetBoardId = preferredBoardId ?? savedUi?.boardId;
+
     const existingCache =
       getWorkspaceCache<BoardsBootstrapPayload>(user?.id, "boards") ??
       readWorkspaceDiskCache<BoardsBootstrapPayload>(user?.id, "boards");
     if (existingCache) {
+      const boardKey = targetBoardId || existingCache.selectedBoardId;
+      const boardCache = boardKey
+        ? getWorkspaceCache<{ lists: KanbanList[]; cards: KanbanCardWithDetails[]; labels: BoardLabel[] }>(
+            user?.id,
+            "boards",
+            `board:${boardKey}`
+          ) ??
+          readWorkspaceDiskCache<{ lists: KanbanList[]; cards: KanbanCardWithDetails[]; labels: BoardLabel[] }>(
+            user?.id,
+            "boards",
+            `board:${boardKey}`
+          )
+        : undefined;
+
       setProjects(existingCache.projects);
-      setSelectedProjectId((prev) => prev || existingCache.selectedProjectId);
+      setSelectedProjectId(
+        targetProjectId && existingCache.projects.some((p) => p.id === targetProjectId)
+          ? targetProjectId
+          : existingCache.selectedProjectId
+      );
       setMembers(existingCache.members);
       setBoards(existingCache.boards);
-      setSelectedBoardId((prev) => prev || existingCache.selectedBoardId);
-      setLists(existingCache.lists);
-      setCards(existingCache.cards);
-      setLabels(existingCache.labels);
+      setSelectedBoardId(
+        targetBoardId && existingCache.boards.some((b) => b.id === targetBoardId)
+          ? targetBoardId
+          : existingCache.selectedBoardId
+      );
+      setLists(boardCache?.lists ?? existingCache.lists);
+      setCards(boardCache?.cards ?? existingCache.cards);
+      setLabels(boardCache?.labels ?? existingCache.labels);
       setIsLoading(false);
     } else {
       setIsLoading(true);
     }
     try {
-      const res = await getBoardsBootstrapAction(preferredProjectId, preferredBoardId);
+      const res = await getBoardsBootstrapAction(targetProjectId, targetBoardId);
       if (res.success && res.data) {
         const d = res.data;
         setProjects(d.projects);
@@ -340,6 +488,19 @@ function BoardsPageContent() {
         setCards(d.cards);
         setLabels(d.labels);
         setWorkspaceCache<BoardsBootstrapPayload>(user?.id, "boards", d);
+        if (d.selectedBoardId) {
+          setWorkspaceCache(
+            user?.id,
+            "boards",
+            { lists: d.lists, cards: d.cards, labels: d.labels },
+            `board:${d.selectedBoardId}`
+          );
+        }
+        saveWorkspaceUiState(user?.id, "boards", {
+          projectId: d.selectedProjectId || undefined,
+          boardId: d.selectedBoardId || undefined,
+          viewMode: latestStateRef.current.viewMode,
+        });
       } else if (res.error) {
         toast.error(res.error);
       }
@@ -361,13 +522,44 @@ function BoardsPageContent() {
   const boardSelectSeqRef = useRef(0);
   const lastHiddenAtRef = useRef<number | null>(null);
 
-  // Handle switching board (guarded against out-of-order concurrent fetches)
+  // Handle switching board (guarded against out-of-order concurrent fetches + per-board SWR cache)
   const handleSelectBoard = useCallback(async (boardId: string) => {
     setSelectedBoardId(boardId);
     setFilterState((prev) => ({ ...prev, labelId: "all" }));
+    saveWorkspaceUiState(user?.id, "boards", {
+      projectId: latestStateRef.current.selectedProjectId || undefined,
+      boardId: boardId || undefined,
+      viewMode: latestStateRef.current.viewMode,
+    });
     if (isLocalDemoMode() || !boardId) return;
+
+    const cachedBoard =
+      getWorkspaceCache<{ lists: KanbanList[]; cards: KanbanCardWithDetails[]; labels: BoardLabel[] }>(
+        user?.id,
+        "boards",
+        `board:${boardId}`
+      ) ??
+      readWorkspaceDiskCache<{ lists: KanbanList[]; cards: KanbanCardWithDetails[]; labels: BoardLabel[] }>(
+        user?.id,
+        "boards",
+        `board:${boardId}`
+      );
+    if (cachedBoard) {
+      setLists(cachedBoard.lists);
+      setCards(cachedBoard.cards);
+      setLabels(cachedBoard.labels);
+      setWorkspaceCache(user?.id, "boards", {
+        ...latestStateRef.current,
+        selectedBoardId: boardId,
+        lists: cachedBoard.lists,
+        cards: cachedBoard.cards,
+        labels: cachedBoard.labels,
+      });
+    } else {
+      setIsSwitchingBoard(true);
+    }
+
     const seq = ++boardSelectSeqRef.current;
-    setIsSwitchingBoard(true);
     try {
       const [bLists, bCards, bLabels] = await Promise.all([
         getBoardListsAction(boardId),
@@ -375,9 +567,25 @@ function BoardsPageContent() {
         getBoardLabelsAction(boardId),
       ]);
       if (seq !== boardSelectSeqRef.current) return;
-      setLists(bLists.lists || []);
-      setCards(bCards.cards || []);
-      setLabels(bLabels.labels || []);
+      const nextLists = bLists.lists || [];
+      const nextCards = bCards.cards || [];
+      const nextLabels = bLabels.labels || [];
+      setLists(nextLists);
+      setCards(nextCards);
+      setLabels(nextLabels);
+      setWorkspaceCache(
+        user?.id,
+        "boards",
+        { lists: nextLists, cards: nextCards, labels: nextLabels },
+        `board:${boardId}`
+      );
+      setWorkspaceCache(user?.id, "boards", {
+        ...latestStateRef.current,
+        selectedBoardId: boardId,
+        lists: nextLists,
+        cards: nextCards,
+        labels: nextLabels,
+      });
     } catch {
       if (seq === boardSelectSeqRef.current) {
         toast.error("Không thể tải thông tin bảng.");
@@ -387,7 +595,7 @@ function BoardsPageContent() {
         setIsSwitchingBoard(false);
       }
     }
-  }, [setLists, setCards, setLabels]);
+  }, [user?.id, setLists, setCards, setLabels]);
 
   // Live Supabase Realtime sync for active board in Production mode
   useEffect(() => {
@@ -454,13 +662,26 @@ function BoardsPageContent() {
   const handleSelectProject = useCallback(async (projId: string, preferredBoardId?: string) => {
     setSelectedProjectId(projId);
     setFilterState((prev) => ({ ...prev, labelId: "all", assigneeId: "all" }));
+    const savedUi = readWorkspaceUiState<{
+      projectId?: string;
+      boardId?: string;
+      viewMode?: "kanban" | "table";
+    }>(user?.id, "boards");
+    const fallbackBoardId =
+      preferredBoardId ?? (savedUi?.projectId === projId ? savedUi.boardId : undefined);
+
     if (isLocalDemoMode()) {
       const pBoards = boards.filter((b) => b.project_id === projId);
       if (pBoards.length > 0) {
         const target =
-          (preferredBoardId ? pBoards.find((b) => b.id === preferredBoardId)?.id : undefined) ||
+          (fallbackBoardId ? pBoards.find((b) => b.id === fallbackBoardId)?.id : undefined) ||
           pBoards[0].id;
         setSelectedBoardId(target);
+        saveWorkspaceUiState(user?.id, "boards", {
+          projectId: projId,
+          boardId: target,
+          viewMode: latestStateRef.current.viewMode,
+        });
       }
       return;
     }
@@ -469,13 +690,21 @@ function BoardsPageContent() {
       const details = await getProjectByIdAction(projId);
       if (seq !== projectSelectSeqRef.current) return;
       if (details.success) {
-        setMembers(details.members || []);
+        const nextMembers = details.members || [];
+        setMembers(nextMembers);
         const bList = details.boards || [];
         setBoards(bList);
         if (bList.length > 0) {
           const targetBoardId =
-            (preferredBoardId ? bList.find((b) => b.id === preferredBoardId)?.id : undefined) ||
+            (fallbackBoardId ? bList.find((b) => b.id === fallbackBoardId)?.id : undefined) ||
             bList[0].id;
+          setWorkspaceCache(user?.id, "boards", {
+            ...latestStateRef.current,
+            selectedProjectId: projId,
+            members: nextMembers,
+            boards: bList,
+            selectedBoardId: targetBoardId,
+          });
           handleSelectBoard(targetBoardId);
         } else {
           boardSelectSeqRef.current++;
@@ -483,6 +712,21 @@ function BoardsPageContent() {
           setLists([]);
           setCards([]);
           setLabels([]);
+          saveWorkspaceUiState(user?.id, "boards", {
+            projectId: projId,
+            boardId: undefined,
+            viewMode: latestStateRef.current.viewMode,
+          });
+          setWorkspaceCache(user?.id, "boards", {
+            ...latestStateRef.current,
+            selectedProjectId: projId,
+            members: nextMembers,
+            boards: [],
+            selectedBoardId: "",
+            lists: [],
+            cards: [],
+            labels: [],
+          });
         }
       }
     } catch {
@@ -490,7 +734,7 @@ function BoardsPageContent() {
         toast.error("Không thể tải thông tin dự án.");
       }
     }
-  }, [boards, handleSelectBoard, setMembers, setBoards, setLists, setCards, setLabels]);
+  }, [user?.id, boards, handleSelectBoard, setMembers, setBoards, setLists, setCards, setLabels]);
 
   // Deep-link handler supporting cross-project/cross-board card lookup in Production mode
   useEffect(() => {

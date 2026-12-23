@@ -1,9 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { addMonths, format } from "date-fns";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
+import {
+  readWorkspaceUiState,
+  saveWorkspaceUiState,
+} from "@/lib/cache/workspace-cache";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -196,6 +200,20 @@ export function SheetsManagerWorkspace() {
   const [config, setConfig] = useState<SheetConnectionConfig>(DEFAULT_CONFIG);
   const [data, setData] = useState<SheetsSyncPayload>(() => buildEmptySheetsPayload());
   const [activeTab, setActiveTab] = useState("customers");
+  const tabHydratedRef = useRef(false);
+
+  useEffect(() => {
+    const saved = readWorkspaceUiState<string>(null, "sheets_tab");
+    if (saved && ["customers", "family", "history", "connect"].includes(saved)) {
+      setActiveTab(saved);
+    }
+    tabHydratedRef.current = true;
+  }, []);
+
+  useEffect(() => {
+    if (!tabHydratedRef.current) return;
+    saveWorkspaceUiState(null, "sheets_tab", activeTab);
+  }, [activeTab]);
   const [isSyncing, setIsSyncing] = useState(false);
   const [hideSensitive, setHideSensitive] = useState(true);
 
