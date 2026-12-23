@@ -240,8 +240,9 @@ fn is_trusted_embed_url(url: &Url) -> bool {
         return false;
     };
     let h = host.to_ascii_lowercase();
-    (h == "www.youtube.com" || h == "youtube.com" || h == "www.youtube-nocookie.com")
-        && url.path().starts_with("/embed/")
+    ((h == "www.youtube.com" || h == "youtube.com" || h == "www.youtube-nocookie.com")
+        && url.path().starts_with("/embed/"))
+        || (h == "w.soundcloud.com" && url.path().starts_with("/player"))
 }
 
 fn is_same_origin_url(url: &Url, origin: &str) -> bool {
