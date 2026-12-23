@@ -58,15 +58,17 @@ export function GlobalFocusMediaHost() {
   const volume = useFocusMediaStore((s) => s.volume);
   const isMuted = useFocusMediaStore((s) => s.isMuted);
   const isExpanded = useFocusMediaStore((s) => s.isExpanded);
-  const repeatOne = useFocusMediaStore((s) => s.repeatOne);
   const currentTimeSec = useFocusMediaStore((s) => s.currentTimeSec);
   const durationSec = useFocusMediaStore((s) => s.durationSec);
   const errorMessage = useFocusMediaStore((s) => s.errorMessage);
   const commandSeq = useFocusMediaStore((s) => s.commandSeq);
   const lastCommand = useFocusMediaStore((s) => s.lastCommand);
 
+  const youtubePresetsCount = useFocusMediaStore((s) => s.youtubePresets.length);
+  const soundcloudPresetsCount = useFocusMediaStore((s) => s.soundcloudPresets.length);
   const uploadedTracksCount = useFocusMediaStore((s) => s.uploadedTracks.length);
   const hydratePrefs = useFocusMediaStore((s) => s.hydratePrefs);
+  const hydratePresets = useFocusMediaStore((s) => s.hydratePresets);
   const hydrateUploads = useFocusMediaStore((s) => s.hydrateUploads);
   const togglePlayPause = useFocusMediaStore((s) => s.togglePlayPause);
   const pauseTrack = useFocusMediaStore((s) => s.pauseTrack);
@@ -75,8 +77,9 @@ export function GlobalFocusMediaHost() {
   const toggleMute = useFocusMediaStore((s) => s.toggleMute);
   const setIsExpanded = useFocusMediaStore((s) => s.setIsExpanded);
   const stopTrack = useFocusMediaStore((s) => s.stopTrack);
-  const playNextUploaded = useFocusMediaStore((s) => s.playNextUploaded);
-  const playPrevUploaded = useFocusMediaStore((s) => s.playPrevUploaded);
+  const playNextTrack = useFocusMediaStore((s) => s.playNextTrack);
+  const playPrevTrack = useFocusMediaStore((s) => s.playPrevTrack);
+  const handleTrackEnded = useFocusMediaStore((s) => s.handleTrackEnded);
   const setPlaybackState = useFocusMediaStore((s) => s.setPlaybackState);
   const setProgress = useFocusMediaStore((s) => s.setProgress);
   const setErrorMessage = useFocusMediaStore((s) => s.setErrorMessage);
@@ -97,11 +100,17 @@ export function GlobalFocusMediaHost() {
   const autoPausedForBreakRef = React.useRef(false);
   const prevTimerModeRef = React.useRef(timerMode);
   const lastHandledCommandSeqRef = React.useRef(0);
+  const lastEndedTrackIdRef = React.useRef<string | null>(null);
+
+  React.useEffect(() => {
+    lastEndedTrackIdRef.current = null;
+  }, [activeTrack?.id]);
 
   React.useEffect(() => {
     hydratePrefs();
+    hydratePresets();
     void hydrateUploads();
-  }, [hydratePrefs, hydrateUploads]);
+  }, [hydratePrefs, hydratePresets, hydrateUploads]);
 
   const sendYouTubeCommand = React.useCallback((func: string, args: unknown[] = []) => {
     iframeRef.current?.contentWindow?.postMessage(
@@ -182,6 +191,11 @@ export function GlobalFocusMediaHost() {
     if (activeTrack.source === "youtube") {
       if (lastCommand.type === "play") sendYouTubeCommand("playVideo");
       if (lastCommand.type === "pause") sendYouTubeCommand("pauseVideo");
+      if (lastCommand.type === "restart") {
+        lastEndedTrackIdRef.current = null;
+        sendYouTubeCommand("seekTo", [0, true]);
+        sendYouTubeCommand("playVideo");
+      }
       if (lastCommand.type === "volume") {
         sendYouTubeCommand("setVolume", [effectiveVol]);
         sendYouTubeCommand(effectiveVol > 0 ? "unMute" : "mute");
@@ -189,6 +203,11 @@ export function GlobalFocusMediaHost() {
     } else if (activeTrack.source === "soundcloud") {
       if (lastCommand.type === "play") sendSoundCloudCommand("play");
       if (lastCommand.type === "pause") sendSoundCloudCommand("pause");
+      if (lastCommand.type === "restart") {
+        lastEndedTrackIdRef.current = null;
+        sendSoundCloudCommand("seekTo", 0);
+        sendSoundCloudCommand("play");
+      }
       if (lastCommand.type === "volume") {
         sendSoundCloudCommand("setVolume", effectiveVol);
       }
@@ -198,6 +217,10 @@ export function GlobalFocusMediaHost() {
         el.play().catch(() => setPlaybackState(true));
       } else if (lastCommand.type === "pause") {
         el.pause();
+      } else if (lastCommand.type === "restart") {
+        lastEndedTrackIdRef.current = null;
+        el.currentTime = 0;
+        el.play().catch(() => setPlaybackState(true));
       } else if (lastCommand.type === "volume") {
         el.volume = effectiveVol / 100;
         el.muted = isMuted;
@@ -242,11 +265,17 @@ export function GlobalFocusMediaHost() {
           if (data?.event === "infoDelivery" && data?.info) {
             if (typeof data.info.playerState === "number") {
               if (data.info.playerState === 1) {
+                lastEndedTrackIdRef.current = null;
                 setPlaybackState(false);
                 setErrorMessage(null);
-              }
-              if (data.info.playerState === 2 || data.info.playerState === 0) {
+              } else if (data.info.playerState === 2) {
                 setPlaybackState(true);
+              } else if (
+                data.info.playerState === 0 &&
+                lastEndedTrackIdRef.current !== activeTrack.id
+              ) {
+                lastEndedTrackIdRef.current = activeTrack.id;
+                handleTrackEnded();
               }
             }
             if (data.info.error !== undefined) {
@@ -255,10 +284,15 @@ export function GlobalFocusMediaHost() {
             }
           } else if (data?.event === "onStateChange" && typeof data?.info === "number") {
             if (data.info === 1) {
+              lastEndedTrackIdRef.current = null;
               setPlaybackState(false);
               setErrorMessage(null);
+            } else if (data.info === 2) {
+              setPlaybackState(true);
+            } else if (data.info === 0 && lastEndedTrackIdRef.current !== activeTrack.id) {
+              lastEndedTrackIdRef.current = activeTrack.id;
+              handleTrackEnded();
             }
-            if (data.info === 2 || data.info === 0) setPlaybackState(true);
           } else if (data?.event === "onError") {
             const msg = mapYouTubeErrorCode(data?.info);
             if (msg) setErrorMessage(msg);
@@ -276,10 +310,17 @@ export function GlobalFocusMediaHost() {
             setErrorMessage(null);
             sendSoundCloudCommand("setVolume", mutedRef.current ? 0 : volumeRef.current);
           } else if (data?.method === "play") {
+            lastEndedTrackIdRef.current = null;
             setPlaybackState(false);
             setErrorMessage(null);
-          } else if (data?.method === "pause" || data?.method === "finish") {
+          } else if (data?.method === "pause") {
             setPlaybackState(true);
+          } else if (
+            data?.method === "finish" &&
+            lastEndedTrackIdRef.current !== activeTrack.id
+          ) {
+            lastEndedTrackIdRef.current = activeTrack.id;
+            handleTrackEnded();
           } else if (data?.method === "error") {
             setErrorMessage(
               "Không thể phát liên kết SoundCloud này. Hãy kiểm tra track có cho phép nhúng hoặc mở trực tiếp."
@@ -297,6 +338,7 @@ export function GlobalFocusMediaHost() {
     activeTrack,
     sendYouTubeCommand,
     sendSoundCloudCommand,
+    handleTrackEnded,
     setErrorMessage,
     setPlaybackState,
   ]);
@@ -337,6 +379,13 @@ export function GlobalFocusMediaHost() {
   const isMobilePillPresent = !isOnPomodoro && (timerStatus !== "idle" || ambientPlaying);
   const isEmbedSource =
     activeTrack.source === "youtube" || activeTrack.source === "soundcloud";
+  const activeListCount =
+    activeTrack.source === "youtube"
+      ? youtubePresetsCount
+      : activeTrack.source === "soundcloud"
+        ? soundcloudPresetsCount
+        : uploadedTracksCount;
+  const canSkipTracks = activeListCount >= 2;
 
   const accentBadge =
     activeTrack.source === "youtube"
@@ -391,14 +440,7 @@ export function GlobalFocusMediaHost() {
           setProgress(el.currentTime, el.duration);
         }}
         onEnded={() => {
-          if (repeatOne && audioRef.current) {
-            audioRef.current.currentTime = 0;
-            audioRef.current.play().catch(() => setPlaybackState(true));
-          } else if (uploadedTracksCount > 1) {
-            playNextUploaded();
-          } else {
-            setPlaybackState(true);
-          }
+          handleTrackEnded();
         }}
         onError={() => {
           setErrorMessage("Không thể giải mã hoặc phát tệp nhạc này.");
@@ -410,10 +452,10 @@ export function GlobalFocusMediaHost() {
       {!hideDockChrome && (
         <div className="flex items-center justify-between gap-2 px-3 py-2 bg-card/95 text-xs">
           <div className="flex items-center gap-2 min-w-0 flex-1">
-            {activeTrack.source === "upload" && uploadedTracksCount > 1 && (
+            {canSkipTracks && (
               <button
                 type="button"
-                onClick={playPrevUploaded}
+                onClick={playPrevTrack}
                 className="p-1 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shrink-0"
                 title="Bài trước"
                 aria-label="Bài trước"
@@ -439,10 +481,10 @@ export function GlobalFocusMediaHost() {
               )}
             </button>
 
-            {activeTrack.source === "upload" && uploadedTracksCount > 1 && (
+            {canSkipTracks && (
               <button
                 type="button"
-                onClick={playNextUploaded}
+                onClick={playNextTrack}
                 className="p-1 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shrink-0"
                 title="Bài tiếp theo"
                 aria-label="Bài tiếp theo"

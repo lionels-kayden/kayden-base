@@ -25,6 +25,7 @@ import {
   SkipBack,
   SkipForward,
   Repeat1,
+  Shuffle,
   HardDrive,
   Loader2,
 } from "lucide-react";
@@ -36,7 +37,12 @@ import {
   AmbientChannel,
   AMBIENT_PRESETS,
 } from "../hooks/use-ambient-sound-mixer";
-import { useFocusMediaStore } from "../store/use-focus-media-store";
+import {
+  useFocusMediaStore,
+  DEFAULT_YOUTUBE_PRESETS,
+  isLegacyRemovedYouTubePreset,
+  type FocusMediaPreset,
+} from "../store/use-focus-media-store";
 import {
   ACCEPTED_AUDIO_EXTENSIONS,
   formatAudioDuration,
@@ -46,56 +52,13 @@ import {
   parseSoundCloudUrl,
   parseYouTubeUrl,
 } from "../lib/media-url-parser";
-import { useLocalPersistentState } from "@/lib/offline/local-persistence";
 import { toast } from "@/components/ui/sonner";
 import { cn } from "@/lib/utils";
 
 export { parseYouTubeUrl, parseSoundCloudUrl };
 
-export interface MediaPresetItem {
-  id: string;
-  label: string;
-  url: string;
-  isCustom?: boolean;
-}
-
+export type MediaPresetItem = FocusMediaPreset;
 export type YouTubePresetItem = MediaPresetItem;
-
-const DEFAULT_YOUTUBE_PRESETS: MediaPresetItem[] = [
-  {
-    id: "yt-jazz-cafe",
-    label: "☕ Jazz Quán Cafe",
-    url: "https://www.youtube.com/watch?v=Dx5qFachd3A",
-  },
-  {
-    id: "yt-synthwave",
-    label: "🌌 Synthwave Coding",
-    url: "https://www.youtube.com/watch?v=4xDzrJKXOOY",
-  },
-];
-
-const DEFAULT_SOUNDCLOUD_PRESETS: MediaPresetItem[] = [];
-
-const REMOVED_LEGACY_PRESET_IDS = new Set(["yt-lofi-girl", "yt-piano-focus"]);
-const REMOVED_LEGACY_VIDEO_IDS = ["jfKfPfyJRdk", "4oStw0r33so"];
-
-function isLegacyRemovedPreset(preset: Partial<MediaPresetItem> | null | undefined): boolean {
-  if (!preset) return true;
-  if (preset.id && REMOVED_LEGACY_PRESET_IDS.has(preset.id)) return true;
-  if (
-    preset.url &&
-    REMOVED_LEGACY_VIDEO_IDS.some((vid) => preset.url!.includes(vid))
-  ) {
-    return true;
-  }
-  if (
-    preset.label &&
-    (preset.label.includes("Lofi Girl") || preset.label.includes("Piano Tập Trung"))
-  ) {
-    return true;
-  }
-  return false;
-}
 
 interface AmbientSoundMixerProps {
   mixer: ReturnType<typeof useAmbientSoundMixer>;
@@ -132,25 +95,35 @@ export function AmbientSoundMixer({
   const mediaMuted = useFocusMediaStore((s) => s.isMuted);
   const isExpanded = useFocusMediaStore((s) => s.isExpanded);
   const repeatOne = useFocusMediaStore((s) => s.repeatOne);
+  const shuffle = useFocusMediaStore((s) => s.shuffle);
   const currentTimeSec = useFocusMediaStore((s) => s.currentTimeSec);
   const durationSec = useFocusMediaStore((s) => s.durationSec);
   const errorMessage = useFocusMediaStore((s) => s.errorMessage);
+  const savedYtPresets = useFocusMediaStore((s) => s.youtubePresets);
+  const savedScPresets = useFocusMediaStore((s) => s.soundcloudPresets);
   const uploadedTracks = useFocusMediaStore((s) => s.uploadedTracks);
+  const presetsHydrated = useFocusMediaStore((s) => s.presetsHydrated);
   const uploadsHydrated = useFocusMediaStore((s) => s.uploadsHydrated);
 
   const hydratePrefs = useFocusMediaStore((s) => s.hydratePrefs);
+  const hydratePresets = useFocusMediaStore((s) => s.hydratePresets);
   const hydrateUploads = useFocusMediaStore((s) => s.hydrateUploads);
+  const addYouTubePreset = useFocusMediaStore((s) => s.addYouTubePreset);
+  const removeYouTubePreset = useFocusMediaStore((s) => s.removeYouTubePreset);
+  const addSoundCloudPreset = useFocusMediaStore((s) => s.addSoundCloudPreset);
+  const removeSoundCloudPreset = useFocusMediaStore((s) => s.removeSoundCloudPreset);
   const playYouTubeTrack = useFocusMediaStore((s) => s.playYouTubeTrack);
   const playSoundCloudTrack = useFocusMediaStore((s) => s.playSoundCloudTrack);
   const playUploadedTrack = useFocusMediaStore((s) => s.playUploadedTrack);
-  const playNextUploaded = useFocusMediaStore((s) => s.playNextUploaded);
-  const playPrevUploaded = useFocusMediaStore((s) => s.playPrevUploaded);
+  const playNextTrack = useFocusMediaStore((s) => s.playNextTrack);
+  const playPrevTrack = useFocusMediaStore((s) => s.playPrevTrack);
   const togglePlayPause = useFocusMediaStore((s) => s.togglePlayPause);
   const setMediaVolume = useFocusMediaStore((s) => s.setVolume);
   const toggleMediaMute = useFocusMediaStore((s) => s.toggleMute);
   const seekTo = useFocusMediaStore((s) => s.seekTo);
   const setIsExpanded = useFocusMediaStore((s) => s.setIsExpanded);
   const toggleRepeatOne = useFocusMediaStore((s) => s.toggleRepeatOne);
+  const toggleShuffle = useFocusMediaStore((s) => s.toggleShuffle);
   const stopTrack = useFocusMediaStore((s) => s.stopTrack);
   const addUploadedFiles = useFocusMediaStore((s) => s.addUploadedFiles);
   const removeUploadedTrack = useFocusMediaStore((s) => s.removeUploadedTrack);
@@ -168,39 +141,15 @@ export function AmbientSoundMixer({
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [savedYtPresets, setSavedYtPresets] = useLocalPersistentState<MediaPresetItem[]>(
-    "workspace_os_youtube_presets",
-    DEFAULT_YOUTUBE_PRESETS
-  );
-  const [savedScPresets, setSavedScPresets] = useLocalPersistentState<MediaPresetItem[]>(
-    "workspace_os_soundcloud_presets",
-    DEFAULT_SOUNDCLOUD_PRESETS
-  );
-
   useEffect(() => {
     hydratePrefs();
+    if (!presetsHydrated) {
+      hydratePresets();
+    }
     if (!uploadsHydrated) {
       void hydrateUploads();
     }
-  }, [hydratePrefs, hydrateUploads, uploadsHydrated]);
-
-  // One-time migration for legacy removed YouTube presets
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const MIGRATION_KEY = "workspace_os_youtube_presets_migrated_v1";
-    if (localStorage.getItem(MIGRATION_KEY) === "true") return;
-    setSavedYtPresets((prev) => {
-      const filtered = (Array.isArray(prev) ? prev : []).filter(
-        (item) => !isLegacyRemovedPreset(item)
-      );
-      return filtered.length === 0 ? DEFAULT_YOUTUBE_PRESETS : filtered;
-    });
-    try {
-      localStorage.setItem(MIGRATION_KEY, "true");
-    } catch {
-      // ignore
-    }
-  }, [setSavedYtPresets]);
+  }, [hydratePrefs, hydratePresets, presetsHydrated, hydrateUploads, uploadsHydrated]);
 
   const channelInfo: Record<
     AmbientChannel,
@@ -248,13 +197,10 @@ export function AmbientSoundMixer({
     }
     const label =
       ytCustomTitle.trim() || `🎵 Kênh YT #${(savedYtPresets?.length || 0) + 1}`;
-    setSavedYtPresets((prev) => [
-      ...(prev || []),
-      { id: `yt-custom-${Date.now()}`, label, url: targetUrl, isCustom: true },
-    ]);
+    addYouTubePreset(label, targetUrl);
     setYtCustomTitle("");
     setIsAddingYtCustom(false);
-    toast.success(`Đã lưu "${label}"!`);
+    toast.success(`Đã lưu "${label}" vào danh sách tự chuyển bài!`);
   };
 
   // SoundCloud handlers
@@ -293,18 +239,10 @@ export function AmbientSoundMixer({
     }
     const label =
       scCustomTitle.trim() || `☁️ SoundCloud #${(savedScPresets?.length || 0) + 1}`;
-    setSavedScPresets((prev) => [
-      ...(prev || []),
-      {
-        id: `sc-custom-${Date.now()}`,
-        label,
-        url: parsed.canonicalUrl,
-        isCustom: true,
-      },
-    ]);
+    addSoundCloudPreset(label, parsed.canonicalUrl);
     setScCustomTitle("");
     setIsAddingScCustom(false);
-    toast.success(`Đã lưu "${label}"!`);
+    toast.success(`Đã lưu "${label}" vào danh sách tự chuyển bài!`);
   };
 
   // Local Upload handlers
@@ -516,7 +454,7 @@ export function AmbientSoundMixer({
       {/* TAB 2: YOUTUBE */}
       <div className={cn("space-y-3", activeTab !== "youtube" && "hidden")}>
         <p className="text-[11px] text-muted-foreground">
-          Nhạc YouTube tiếp tục phát nền khi bạn chuyển sang Dashboard, Tasks, Boards hay Notes.
+          Nhạc YouTube phát xuyên trang khi đổi tab — hết bài sẽ tự chuyển sang kênh kế tiếp trong danh sách đã lưu.
         </p>
 
         <form onSubmit={handlePlayYouTube} className="flex items-center gap-1.5">
@@ -567,7 +505,7 @@ export function AmbientSoundMixer({
           <div className="flex flex-wrap items-center gap-1.5">
             {Array.isArray(savedYtPresets) &&
               savedYtPresets
-                .filter((preset) => !isLegacyRemovedPreset(preset))
+                .filter((preset) => !isLegacyRemovedYouTubePreset(preset))
                 .map((preset) => {
                   const isSelected =
                     activeTrack?.source === "youtube" && activeTrack.url === preset.url;
@@ -594,9 +532,7 @@ export function AmbientSoundMixer({
                       <button
                         type="button"
                         onClick={() => {
-                          setSavedYtPresets((prev) =>
-                            (prev || []).filter((item) => item.id !== preset.id)
-                          );
+                          removeYouTubePreset(preset.id);
                           toast.success(`Đã xóa kênh "${preset.label}"`);
                         }}
                         className="px-1.5 py-1 hover:bg-destructive/15 hover:text-destructive transition-colors border-l"
@@ -615,7 +551,7 @@ export function AmbientSoundMixer({
       {/* TAB 3: SOUNDCLOUD */}
       <div className={cn("space-y-3", activeTab !== "soundcloud" && "hidden")}>
         <p className="text-[11px] text-muted-foreground">
-          Dán link bài hát hoặc playlist (sets) từ SoundCloud — tự chạy xuyên trang khi chuyển tab.
+          Dán link bài hát hoặc playlist (sets) từ SoundCloud — phát xuyên trang &amp; tự chuyển sang bài kế tiếp trong danh sách.
         </p>
 
         <form onSubmit={handlePlaySoundCloud} className="flex items-center gap-1.5">
@@ -691,9 +627,7 @@ export function AmbientSoundMixer({
                     <button
                       type="button"
                       onClick={() => {
-                        setSavedScPresets((prev) =>
-                          (prev || []).filter((item) => item.id !== preset.id)
-                        );
+                        removeSoundCloudPreset(preset.id);
                         toast.success(`Đã xóa "${preset.label}"`);
                       }}
                       className="px-1.5 py-1 hover:bg-destructive/15 hover:text-destructive transition-colors border-l"
@@ -874,14 +808,23 @@ export function AmbientSoundMixer({
       )}
 
       {/* INLINE NOW-PLAYING CONTROLLER (actual iframe/<audio> lives inside GlobalFocusMediaHost so it never unmounts!) */}
-      {activeTrack && (
+      {activeTrack && (() => {
+        const activeListCount =
+          activeTrack.source === "youtube"
+            ? savedYtPresets.filter((p) => !isLegacyRemovedYouTubePreset(p)).length
+            : activeTrack.source === "soundcloud"
+              ? savedScPresets.length
+              : uploadedTracks.length;
+        const canSkip = activeListCount >= 2;
+
+        return (
         <div className="rounded-xl border bg-background/95 overflow-hidden shadow-xs">
           <div className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
             <div className="flex items-center gap-2 min-w-0 flex-1">
-              {activeTrack.source === "upload" && uploadedTracks.length > 1 && (
+              {canSkip && (
                 <button
                   type="button"
-                  onClick={playPrevUploaded}
+                  onClick={playPrevTrack}
                   className="p-1 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted shrink-0"
                   title="Bài trước"
                   aria-label="Bài trước"
@@ -910,13 +853,13 @@ export function AmbientSoundMixer({
                 )}
               </button>
 
-              {activeTrack.source === "upload" && uploadedTracks.length > 1 && (
+              {canSkip && (
                 <button
                   type="button"
-                  onClick={playNextUploaded}
+                  onClick={playNextTrack}
                   className="p-1 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted shrink-0"
-                  title="Bài tiếp"
-                  aria-label="Bài tiếp"
+                  title="Bài tiếp theo"
+                  aria-label="Bài tiếp theo"
                 >
                   <SkipForward className="h-3.5 w-3.5" />
                 </button>
@@ -967,22 +910,36 @@ export function AmbientSoundMixer({
             </div>
 
             <div className="flex items-center gap-1 shrink-0">
-              {activeTrack.source === "upload" && (
+              {canSkip && (
                 <button
                   type="button"
-                  onClick={toggleRepeatOne}
+                  onClick={toggleShuffle}
                   className={cn(
                     "p-1 rounded-md transition-colors",
-                    repeatOne
-                      ? "bg-indigo-500/15 text-indigo-600 dark:text-indigo-400"
+                    shuffle
+                      ? "bg-primary/15 text-primary"
                       : "text-muted-foreground hover:text-foreground hover:bg-muted"
                   )}
-                  title={repeatOne ? "Đang lặp 1 bài" : "Lặp 1 bài"}
-                  aria-label="Lặp 1 bài"
+                  title={shuffle ? "Đang bật trộn bài (Shuffle)" : "Trộn bài ngẫu nhiên"}
+                  aria-label="Trộn bài ngẫu nhiên"
                 >
-                  <Repeat1 className="h-3.5 w-3.5" />
+                  <Shuffle className="h-3.5 w-3.5" />
                 </button>
               )}
+              <button
+                type="button"
+                onClick={toggleRepeatOne}
+                className={cn(
+                  "p-1 rounded-md transition-colors",
+                  repeatOne
+                    ? "bg-primary/15 text-primary"
+                    : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                )}
+                title={repeatOne ? "Đang lặp 1 bài" : "Lặp 1 bài"}
+                aria-label="Lặp 1 bài"
+              >
+                <Repeat1 className="h-3.5 w-3.5" />
+              </button>
               {activeTrack.url && (
                 <a
                   href={activeTrack.url}
@@ -1057,7 +1014,8 @@ export function AmbientSoundMixer({
             </div>
           )}
         </div>
-      )}
+        );
+      })()}
     </div>
   );
 }
