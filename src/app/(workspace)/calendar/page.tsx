@@ -23,6 +23,7 @@ import {
   getCalendarBootstrapAction,
   type CalendarBootstrapPayload,
 } from "@/features/workspace/bootstrap-actions";
+import { fetchRustBootstrapWithFallback } from "@/lib/rust-api/client";
 import {
   getWorkspaceCache,
   readWorkspaceDiskCache,
@@ -305,7 +306,14 @@ export default function CalendarPage() {
     const seq = ++loadSeqRef.current;
 
     try {
-      const res = await getCalendarBootstrapAction(intervalStartIso, intervalEndIso);
+      const qs = new URLSearchParams({
+        start: intervalStartIso,
+        end: intervalEndIso,
+      });
+      const res = await fetchRustBootstrapWithFallback<CalendarBootstrapPayload>(
+        `/api/v1/bootstrap/calendar?${qs.toString()}`,
+        () => getCalendarBootstrapAction(intervalStartIso, intervalEndIso)
+      );
       if (seq !== loadSeqRef.current) return;
 
       if (res.success && res.data) {

@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: kayden-api
+    runtime: docker
+    region: singapore
+    plan: free
+    rootDir: rust
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PORT
+        value: "8080"
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_JWT_SECRET
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        value: "https://kayden-base.vercel.app,http://localhost:3000"

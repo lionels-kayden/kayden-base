@@ -1,3 +1,6 @@
+use kayden_sqlite::{LocalDatabase, LocalDbStatus, LocalEntityRecord};
+use kayden_sync_core::SyncEntityType;
+use serde_json::{Map, Value};
 use std::sync::{Arc, Mutex};
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
@@ -10,6 +13,73 @@ use tauri_plugin_opener::OpenerExt;
 
 struct DesktopState {
     active_app_origin: Arc<Mutex<Option<String>>>,
+}
+
+struct OfflineDbState {
+    db: Arc<Mutex<LocalDatabase>>,
+}
+
+#[tauri::command]
+fn local_db_status(state: State<'_, OfflineDbState>) -> Result<LocalDbStatus, String> {
+    let guard = state
+        .db
+        .lock()
+        .map_err(|_| "Offline SQLite lock poisoned.".to_string())?;
+    guard.status().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn local_list_entities(
+    state: State<'_, OfflineDbState>,
+    entity_type: String,
+) -> Result<Vec<LocalEntityRecord>, String> {
+    let et = SyncEntityType::parse_name(&entity_type)
+        .ok_or_else(|| format!("Unsupported entity type: {entity_type}"))?;
+    let guard = state
+        .db
+        .lock()
+        .map_err(|_| "Offline SQLite lock poisoned.".to_string())?;
+    guard.list_entities(et).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn local_upsert_entity(
+    state: State<'_, OfflineDbState>,
+    entity_type: String,
+    entity_id: String,
+    fields: Value,
+    base_version: Option<u32>,
+) -> Result<LocalEntityRecord, String> {
+    let et = SyncEntityType::parse_name(&entity_type)
+        .ok_or_else(|| format!("Unsupported entity type: {entity_type}"))?;
+    let map: Map<String, Value> = match fields {
+        Value::Object(m) => m,
+        _ => return Err("fields must be a JSON object.".to_string()),
+    };
+    let mut guard = state
+        .db
+        .lock()
+        .map_err(|_| "Offline SQLite lock poisoned.".to_string())?;
+    guard
+        .upsert_local_entity(et, &entity_id, &map, base_version)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn local_delete_entity(
+    state: State<'_, OfflineDbState>,
+    entity_type: String,
+    entity_id: String,
+) -> Result<(), String> {
+    let et = SyncEntityType::parse_name(&entity_type)
+        .ok_or_else(|| format!("Unsupported entity type: {entity_type}"))?;
+    let mut guard = state
+        .db
+        .lock()
+        .map_err(|_| "Offline SQLite lock poisoned.".to_string())?;
+    guard
+        .delete_local_entity(et, &entity_id)
+        .map_err(|e| e.to_string())
 }
 
 fn canonical_origin(url: &Url) -> Option<String> {
@@ -228,7 +298,13 @@ pub fn run() {
 
     tauri::Builder::default()
         .manage(desktop_state)
-        .invoke_handler(tauri::generate_handler![connect_workspace_url])
+        .invoke_handler(tauri::generate_handler![
+            connect_workspace_url,
+            local_db_status,
+            local_list_entities,
+            local_upsert_entity,
+            local_delete_entity
+        ])
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
             restore_and_focus_main(app);
         }))
@@ -243,6 +319,21 @@ pub fn run() {
                 .build(),
         )
         .setup(move |app| {
+            // Initialize Local-First SQLite WAL database in OS AppData directory
+            let local_db = match app.path().app_data_dir() {
+                Ok(dir) => {
+                    let _ = std::fs::create_dir_all(&dir);
+                    let db_path = dir.join("kayden-base-offline.db");
+                    LocalDatabase::open(&db_path, None)
+                        .or_else(|_| LocalDatabase::open_in_memory(None))
+                }
+                Err(_) => LocalDatabase::open_in_memory(None),
+            }
+            .expect("Failed to initialize Kayden Base offline SQLite database");
+            app.manage(OfflineDbState {
+                db: Arc::new(Mutex::new(local_db)),
+            });
+
             let nav_origin_ref = Arc::clone(&active_app_origin);
             let nav_app_handle = app.handle().clone();
 
@@ -250,7 +341,7 @@ pub fn run() {
             let new_win_app_handle = app.handle().clone();
 
             let main_window = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
-                .title("Personal & Workspace OS")
+                .title("Kayden Base")
                 .inner_size(1366.0, 840.0)
                 .min_inner_size(960.0, 640.0)
                 .center()
@@ -326,7 +417,7 @@ pub fn run() {
             });
 
             // Build Windows System Tray Menu
-            let open_item = MenuItem::with_id(app, "open", "Mở Workspace OS", true, None::<&str>)?;
+            let open_item = MenuItem::with_id(app, "open", "Mở Kayden Base", true, None::<&str>)?;
             let quick_item = MenuItem::with_id(
                 app,
                 "quick_capture",
@@ -386,7 +477,7 @@ pub fn run() {
 
             let mut tray_builder = TrayIconBuilder::with_id("workspace-tray")
                 .menu(&tray_menu)
-                .tooltip("Personal & Workspace OS")
+                .tooltip("Kayden Base")
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| {
                     let state = app.state::<DesktopState>();
@@ -444,5 +535,5 @@ pub fn run() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("Failed to start Personal & Workspace OS Desktop application");
+        .expect("Failed to start Kayden Base Desktop application");
 }

@@ -28,6 +28,7 @@ import {
   NoteWithDetails,
 } from "@/types/database.types";
 import { getDashboardBootstrapAction, type DashboardBootstrapPayload } from "@/features/workspace/bootstrap-actions";
+import { fetchRustBootstrapWithFallback } from "@/lib/rust-api/client";
 import {
   getWorkspaceCache,
   readWorkspaceDiskCache,
@@ -300,7 +301,10 @@ export default function DashboardPage() {
       setIsLoading(true);
     }
     try {
-      const res = await getDashboardBootstrapAction();
+      const res = await fetchRustBootstrapWithFallback<DashboardBootstrapPayload>(
+        "/api/v1/bootstrap/dashboard",
+        () => getDashboardBootstrapAction()
+      );
       if (res.success && res.data) {
         const d = res.data;
         setProjects(d.projects);

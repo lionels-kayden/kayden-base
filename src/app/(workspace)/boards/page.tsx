@@ -34,6 +34,7 @@ import {
   getBoardsBootstrapAction,
   type BoardsBootstrapPayload,
 } from "@/features/workspace/bootstrap-actions";
+import { fetchRustBootstrapWithFallback } from "@/lib/rust-api/client";
 import {
   getProjectsAction,
   getProjectByIdAction,
@@ -476,7 +477,16 @@ function BoardsPageContent() {
       setIsLoading(true);
     }
     try {
-      const res = await getBoardsBootstrapAction(targetProjectId, targetBoardId);
+      const qs = new URLSearchParams();
+      if (targetProjectId) qs.set("project_id", targetProjectId);
+      if (targetBoardId) qs.set("board_id", targetBoardId);
+      const boardsPath = qs.toString()
+        ? `/api/v1/bootstrap/boards?${qs.toString()}`
+        : "/api/v1/bootstrap/boards";
+      const res = await fetchRustBootstrapWithFallback<BoardsBootstrapPayload>(
+        boardsPath,
+        () => getBoardsBootstrapAction(targetProjectId, targetBoardId)
+      );
       if (res.success && res.data) {
         const d = res.data;
         setProjects(d.projects);

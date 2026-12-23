@@ -65,6 +65,7 @@ import {
   getTasksBootstrapAction,
   type TasksBootstrapPayload,
 } from "@/features/workspace/bootstrap-actions";
+import { fetchRustBootstrapWithFallback } from "@/lib/rust-api/client";
 import {
   getWorkspaceCache,
   readWorkspaceDiskCache,
@@ -599,7 +600,10 @@ function PersonalTasksContent() {
       setIsLoading(true);
     }
     try {
-      const res = await getTasksBootstrapAction();
+      const res = await fetchRustBootstrapWithFallback<TasksBootstrapPayload>(
+        "/api/v1/bootstrap/tasks",
+        () => getTasksBootstrapAction()
+      );
       if (res.success && res.data) {
         setProdTasks(res.data.tasks);
         setProjects(res.data.projects);

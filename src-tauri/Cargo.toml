@@ -1,8 +1,8 @@
 [package]
 name = "workspace-os-desktop"
 version = "0.1.0"
-description = "Personal & Workspace OS — Windows Desktop Application (.exe)"
-authors = ["Workspace OS"]
+description = "Kayden Base — Windows Desktop Application (.exe) with Local-First SQLite"
+authors = ["Jev Kayden"]
 edition = "2021"
 
 [lib]
@@ -13,6 +13,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+kayden-sync-core = { path = "../rust/crates/kayden-sync-core" }
+kayden-sqlite = { path = "../rust/crates/kayden-sqlite" }
 tauri = { version = "2.2", features = ["tray-icon", "image-png", "image-ico"] }
 tauri-plugin-single-instance = "2"
 tauri-plugin-global-shortcut = "2"
