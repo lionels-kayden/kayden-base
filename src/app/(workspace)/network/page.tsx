@@ -11,6 +11,7 @@ import {
 import { isLocalDemoMode } from "@/lib/demo-mode";
 import {
   getWorkspaceCache,
+  readWorkspaceDiskCache,
   setWorkspaceCache,
 } from "@/lib/cache/workspace-cache";
 import { useAuthUser } from "@/features/auth/hooks/use-auth-user";
@@ -126,6 +127,20 @@ function NetworkCrmPageContent() {
       const demoProjects = peekStoredItem<Project[]>(DEMO_STORAGE_KEYS.BOARDS_PROJECTS, []);
       setProjects(demoProjects.map((p) => ({ id: p.id, name: p.name, color: p.color })));
       return;
+    }
+
+    const cachedNet =
+      getWorkspaceCache<{
+        contacts: CRMContactWithInteractions[];
+        projects: Pick<Project, "id" | "name" | "color">[];
+      }>(user?.id, "network") ??
+      readWorkspaceDiskCache<{
+        contacts: CRMContactWithInteractions[];
+        projects: Pick<Project, "id" | "name" | "color">[];
+      }>(user?.id, "network");
+    if (cachedNet) {
+      setProdContacts(cachedNet.contacts);
+      setProjects(cachedNet.projects);
     }
 
     async function loadNetworkData() {

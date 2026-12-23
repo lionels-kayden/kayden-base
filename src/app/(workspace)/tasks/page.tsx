@@ -67,6 +67,7 @@ import {
 } from "@/features/workspace/bootstrap-actions";
 import {
   getWorkspaceCache,
+  readWorkspaceDiskCache,
   setWorkspaceCache,
 } from "@/lib/cache/workspace-cache";
 import {
@@ -569,8 +570,14 @@ function PersonalTasksContent() {
       return;
     }
 
-    const existingCache = getWorkspaceCache<TasksBootstrapPayload>(user?.id, "tasks");
-    if (!existingCache) {
+    const existingCache =
+      getWorkspaceCache<TasksBootstrapPayload>(user?.id, "tasks") ??
+      readWorkspaceDiskCache<TasksBootstrapPayload>(user?.id, "tasks");
+    if (existingCache) {
+      setProdTasks(existingCache.tasks);
+      setProjects(existingCache.projects);
+      setIsLoading(false);
+    } else {
       setIsLoading(true);
     }
     try {

@@ -15,9 +15,11 @@ import {
   CalendarEvent,
   CardAttachment,
   CardChecklist,
+  DistractionLog,
   ExpenseSplitWithParticipants,
   FinanceCategory,
   FocusSession,
+  FocusSettings,
   KanbanCard,
   KanbanCardWithDetails,
   KanbanList,
@@ -924,6 +926,103 @@ export async function getTasksBootstrapAction(): Promise<{
     return {
       success: false,
       error: err?.message || "Lỗi tải danh sách công việc.",
+    };
+  }
+}
+
+// =============================================================================
+// 7. POMODORO / FOCUS STUDIO BOOTSTRAP (4 actions -> 1 round-trip, 1 auth check)
+// =============================================================================
+
+export interface PomodoroBootstrapPayload {
+  settings: FocusSettings;
+  projects: Project[];
+  tasks: PersonalTask[];
+  cards: KanbanCardWithDetails[];
+  distractions: DistractionLog[];
+}
+
+export async function getPomodoroBootstrapAction(): Promise<{
+  success: boolean;
+  data?: PomodoroBootstrapPayload;
+  error?: string;
+}> {
+  const fallbackSettings: FocusSettings = {
+    user_id: "demo-user-id",
+    focus_minutes: 25,
+    short_break_minutes: 5,
+    long_break_minutes: 15,
+    long_break_interval: 4,
+    auto_start_breaks: false,
+    auto_start_pomodoros: false,
+    daily_goal_minutes: 240,
+    updated_at: new Date().toISOString(),
+  };
+
+  if (isLocalDemoMode()) {
+    return {
+      success: true,
+      data: {
+        settings: fallbackSettings,
+        projects: [],
+        tasks: [],
+        cards: [],
+        distractions: [],
+      },
+    };
+  }
+
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+      error: userError,
+    } = await supabase.auth.getUser();
+
+    if (userError || !user) {
+      return { success: false, error: "Bạn chưa đăng nhập." };
+    }
+
+    const [settingsRes, projects, tasksRes, cards, distRes] = await Promise.all([
+      supabase
+        .from("focus_settings")
+        .select("*")
+        .eq("user_id", user.id)
+        .maybeSingle(),
+      fetchUserProjectsInternal(supabase, user.id),
+      supabase
+        .from("tasks")
+        .select("*")
+        .eq("user_id", user.id)
+        .neq("status", "done")
+        .order("due_date", { ascending: true, nullsFirst: false }),
+      fetchAccessibleCardsInternal(supabase, user.id, false),
+      supabase
+        .from("distraction_logs")
+        .select("*")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false })
+        .limit(20),
+    ]);
+
+    const settings: FocusSettings = settingsRes.data
+      ? (settingsRes.data as FocusSettings)
+      : { ...fallbackSettings, user_id: user.id };
+
+    return {
+      success: true,
+      data: {
+        settings,
+        projects,
+        tasks: (tasksRes.data || []) as PersonalTask[],
+        cards,
+        distractions: (distRes.data || []) as DistractionLog[],
+      },
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err?.message || "Lỗi tải dữ liệu Focus Studio.",
     };
   }
 }

@@ -216,27 +216,27 @@ export function Sidebar() {
         {/* Brand + Shell Controls */}
         <div
           className={cn(
-            "h-14 border-b border-border flex items-center shrink-0 gap-1.5",
-            isCollapsed ? "px-2 justify-center" : "px-3 justify-between"
+            "h-14 border-b border-border flex items-center shrink-0 gap-1",
+            isCollapsed ? "px-2 justify-center" : "px-2.5 justify-between"
           )}
         >
           <Link
             href="/dashboard"
-            className="flex items-center space-x-2.5 min-w-0"
+            className="flex items-center gap-2 min-w-0"
             title="Kayden Base"
           >
             <div className="h-8 w-8 rounded-lg bg-primary text-primary-foreground flex items-center justify-center font-bold text-sm shadow-sm shrink-0">
               JK
             </div>
             {!isCollapsed && (
-              <span className="font-semibold text-base tracking-tight truncate">
+              <span className="font-bold text-[14.5px] tracking-tight whitespace-nowrap">
                 Kayden Base
               </span>
             )}
           </Link>
 
           {!isCollapsed && (
-            <div className="flex items-center gap-1 shrink-0">
+            <div className="flex items-center gap-0.5 shrink-0">
               <ThemeToggle variant="icon" />
               <NotificationCenter compact />
               <button
@@ -244,9 +244,9 @@ export function Sidebar() {
                 onClick={handleToggleCollapsed}
                 aria-label="Thu gọn thanh điều hướng"
                 title="Thu gọn thanh điều hướng (Ctrl+B)"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border/60 bg-background/60 text-muted-foreground hover:text-foreground hover:bg-accent/70 transition-colors"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-border/60 bg-background/60 text-muted-foreground hover:text-foreground hover:bg-accent/70 transition-colors"
               >
-                <PanelLeftClose className="h-4 w-4" />
+                <PanelLeftClose className="h-3.5 w-3.5" />
               </button>
             </div>
           )}

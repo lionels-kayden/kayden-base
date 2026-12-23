@@ -32,12 +32,19 @@ import { SessionReviewDialog } from "@/features/pomodoro/components/session-revi
 import { PipMiniTimer } from "@/features/pomodoro/components/pip-mini-timer";
 import type { ChimeSoundType } from "@/features/pomodoro/lib/focus-studio-utils";
 import {
-  getFocusSettingsAction,
+  getWorkspaceCache,
+  readWorkspaceDiskCache,
+  setWorkspaceCache,
+} from "@/lib/cache/workspace-cache";
+import {
+  getPomodoroBootstrapAction,
+  type PomodoroBootstrapPayload,
+} from "@/features/workspace/bootstrap-actions";
+import {
   saveFocusSettingsAction,
   logFocusSessionAction,
   updateFocusSessionReviewAction,
   getFocusAnalyticsAction,
-  getDistractionsAction,
 } from "@/features/pomodoro/actions";
 
 const DynamicPomodoroFallback = () => (
@@ -64,12 +71,10 @@ const FocusAnalyticsPanel = dynamic(
 
 import { usePomodoroStore } from "@/features/pomodoro/store/use-pomodoro-store";
 import {
-  getProjectsAction,
   toggleCardChecklistAction,
   addCardChecklistAction,
 } from "@/features/boards/actions";
 import {
-  getUnscheduledBacklogAction,
   getPersonalTasksAction,
   toggleTaskStatusAction,
 } from "@/features/calendar/actions";
@@ -262,9 +267,17 @@ function PomodoroStudioContent() {
   const [selectedCard, setSelectedCard] = useState<KanbanCardWithDetails | null>(null);
   const [selectedTask, setSelectedTask] = useState<PersonalTask | null>(null);
 
+  const cachedPomodoro = useMemo(
+    () =>
+      !isDemo
+        ? getWorkspaceCache<PomodoroBootstrapPayload>(user?.id, "pomodoro")
+        : undefined,
+    [isDemo, user?.id]
+  );
+
   const [activeTab, setActiveTab] = useState<string>("studio");
   const [isZenMode, setIsZenMode] = useState<boolean>(false);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isLoading, setIsLoading] = useState<boolean>(!isDemo && !cachedPomodoro);
   const [rangeDays, setRangeDays] = useState<7 | 14 | 30>(7);
   const [isAnalyticsRefreshing, setIsAnalyticsRefreshing] = useState<boolean>(false);
 
@@ -323,7 +336,7 @@ function PomodoroStudioContent() {
         const res = await getFocusAnalyticsAction(daysToFetch);
         if (res.success && Array.isArray(res.dailyMetrics)) {
           const emptyFallback = createEmptyAnalytics();
-          setAnalyticsData({
+          const nextAnalytics: PomodoroAnalyticsData = {
             totalFocusMinutes: res.totalFocusMinutes || 0,
             completedPomodoros: res.completedPomodoros || 0,
             totalProjectValueVnd: res.totalProjectValueVnd || 0,
@@ -335,7 +348,14 @@ function PomodoroStudioContent() {
                 ? res.peakHourMetrics
                 : emptyFallback.peakHourMetrics,
             recentSessions: Array.isArray(res.recentSessions) ? res.recentSessions : [],
-          });
+          };
+          setAnalyticsData(nextAnalytics);
+          setWorkspaceCache<PomodoroAnalyticsData>(
+            user?.id,
+            "pomodoro",
+            nextAnalytics,
+            "analytics"
+          );
         }
       } catch {
         // keep current analytics fallback
@@ -343,7 +363,7 @@ function PomodoroStudioContent() {
         setIsAnalyticsRefreshing(false);
       }
     },
-    [setAnalyticsData]
+    [setAnalyticsData, user?.id]
   );
 
   const handleSessionComplete = useCallback(
@@ -627,32 +647,41 @@ function PomodoroStudioContent() {
           return;
         }
 
-        setIsLoading(true);
+        const cached =
+          getWorkspaceCache<PomodoroBootstrapPayload>(user?.id, "pomodoro") ??
+          readWorkspaceDiskCache<PomodoroBootstrapPayload>(user?.id, "pomodoro");
+        if (cached) {
+          setSettings(cached.settings);
+          setProjects(cached.projects);
+          setCards(cached.cards);
+          setTasks(cached.tasks);
+          setDistractions(cached.distractions);
+          setIsLoading(false);
+        }
 
-        const [settingsRes, projectsRes, backlogRes, distRes] = await Promise.all([
-          getFocusSettingsAction(),
-          getProjectsAction(),
-          getUnscheduledBacklogAction(),
-          getDistractionsAction(20),
-        ]);
+        const cachedAnalytics =
+          getWorkspaceCache<PomodoroAnalyticsData>(user?.id, "pomodoro", "analytics") ??
+          readWorkspaceDiskCache<PomodoroAnalyticsData>(user?.id, "pomodoro", "analytics");
+        if (cachedAnalytics) {
+          setAnalyticsData(cachedAnalytics);
+        }
 
+        const res = await getPomodoroBootstrapAction();
         if (!isMounted) return;
 
-        if (settingsRes.success && settingsRes.settings) {
-          setSettings(settingsRes.settings);
-        }
-        if (projectsRes.success) {
-          setProjects(projectsRes.projects || []);
-        }
-        if (backlogRes.success) {
-          setCards(backlogRes.cards || []);
-          setTasks(backlogRes.tasks || []);
-        }
-        if (distRes.success && distRes.distractions) {
-          setDistractions(distRes.distractions);
+        if (res.success && res.data) {
+          const d = res.data;
+          setSettings(d.settings);
+          setProjects(d.projects);
+          setCards(d.cards);
+          setTasks(d.tasks);
+          setDistractions(d.distractions);
+          setWorkspaceCache<PomodoroBootstrapPayload>(user?.id, "pomodoro", d);
         }
 
-        await refreshAnalytics(rangeDaysRef.current);
+        // Release UI immediately; analytics updates silently in background
+        setIsLoading(false);
+        void refreshAnalytics(rangeDaysRef.current);
       } catch (err: any) {
         console.error("Failed to load Pomodoro studio data:", err);
       } finally {
@@ -674,6 +703,7 @@ function PomodoroStudioContent() {
     setCards,
     setTasks,
     setDistractions,
+    setAnalyticsData,
   ]);
 
   // Refresh personal tasks in Supabase mode when Alt+N QuickCapture creates a task

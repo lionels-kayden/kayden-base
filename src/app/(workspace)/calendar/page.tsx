@@ -25,6 +25,7 @@ import {
 } from "@/features/workspace/bootstrap-actions";
 import {
   getWorkspaceCache,
+  readWorkspaceDiskCache,
   setWorkspaceCache,
 } from "@/lib/cache/workspace-cache";
 import {
@@ -289,11 +290,9 @@ export default function CalendarPage() {
     }
 
     const cacheKey = `${intervalStartIso}|${intervalEndIso}`;
-    const cached = getWorkspaceCache<CalendarBootstrapPayload>(
-      user?.id,
-      "calendar",
-      cacheKey
-    );
+    const cached =
+      getWorkspaceCache<CalendarBootstrapPayload>(user?.id, "calendar", cacheKey) ??
+      readWorkspaceDiskCache<CalendarBootstrapPayload>(user?.id, "calendar", cacheKey);
     if (cached) {
       setProjects(cached.projects);
       setEvents(cached.events);

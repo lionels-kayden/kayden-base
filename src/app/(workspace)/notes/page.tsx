@@ -13,6 +13,7 @@ import {
 } from "@/lib/offline/local-persistence";
 import {
   getWorkspaceCache,
+  readWorkspaceDiskCache,
   setWorkspaceCache,
 } from "@/lib/cache/workspace-cache";
 import {
@@ -221,7 +222,9 @@ function NotesPageContent() {
       return;
     }
 
-    const cached = getWorkspaceCache<NotesBootstrapPayload>(user?.id, "notes");
+    const cached =
+      getWorkspaceCache<NotesBootstrapPayload>(user?.id, "notes") ??
+      readWorkspaceDiskCache<NotesBootstrapPayload>(user?.id, "notes");
     if (cached) {
       setNotebooks(cached.notebooks);
       setNotes(cached.notes);

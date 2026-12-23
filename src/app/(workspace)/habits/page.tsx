@@ -8,6 +8,7 @@ import {
 } from "@/lib/offline/local-persistence";
 import {
   getWorkspaceCache,
+  readWorkspaceDiskCache,
   setWorkspaceCache,
 } from "@/lib/cache/workspace-cache";
 import { isLocalDemoMode } from "@/lib/demo-mode";
@@ -106,6 +107,13 @@ export default function DailyHabitsPage() {
   // Initial load for Supabase production mode
   useEffect(() => {
     if (isDemo) return;
+
+    const cachedHabits =
+      getWorkspaceCache<HabitWithLogs[]>(user?.id, "habits") ??
+      readWorkspaceDiskCache<HabitWithLogs[]>(user?.id, "habits");
+    if (cachedHabits) {
+      setProdHabits(cachedHabits);
+    }
 
     async function loadHabits() {
       try {

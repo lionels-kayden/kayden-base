@@ -25,6 +25,7 @@ import {
 } from "@/types/database.types";
 import {
   getWorkspaceCache,
+  readWorkspaceDiskCache,
   setWorkspaceCache,
 } from "@/lib/cache/workspace-cache";
 import {
@@ -310,8 +311,20 @@ function BoardsPageContent() {
       return;
     }
 
-    const existingCache = getWorkspaceCache<BoardsBootstrapPayload>(user?.id, "boards");
-    if (!existingCache) {
+    const existingCache =
+      getWorkspaceCache<BoardsBootstrapPayload>(user?.id, "boards") ??
+      readWorkspaceDiskCache<BoardsBootstrapPayload>(user?.id, "boards");
+    if (existingCache) {
+      setProjects(existingCache.projects);
+      setSelectedProjectId((prev) => prev || existingCache.selectedProjectId);
+      setMembers(existingCache.members);
+      setBoards(existingCache.boards);
+      setSelectedBoardId((prev) => prev || existingCache.selectedBoardId);
+      setLists(existingCache.lists);
+      setCards(existingCache.cards);
+      setLabels(existingCache.labels);
+      setIsLoading(false);
+    } else {
       setIsLoading(true);
     }
     try {

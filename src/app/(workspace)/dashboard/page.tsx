@@ -30,6 +30,7 @@ import {
 import { getDashboardBootstrapAction, type DashboardBootstrapPayload } from "@/features/workspace/bootstrap-actions";
 import {
   getWorkspaceCache,
+  readWorkspaceDiskCache,
   setWorkspaceCache,
 } from "@/lib/cache/workspace-cache";
 import { updateCardDetailsAction } from "@/features/boards/actions";
@@ -281,8 +282,21 @@ export default function DashboardPage() {
       return;
     }
 
-    const existingCache = getWorkspaceCache<DashboardBootstrapPayload>(user?.id, "dashboard");
-    if (!existingCache) {
+    const existingCache =
+      getWorkspaceCache<DashboardBootstrapPayload>(user?.id, "dashboard") ??
+      readWorkspaceDiskCache<DashboardBootstrapPayload>(user?.id, "dashboard");
+    if (existingCache) {
+      setProjects(existingCache.projects);
+      setTodayTasks(existingCache.tasks);
+      setTodayEvents(existingCache.events);
+      setTodayCards(existingCache.cards);
+      setIsFinanceLocked(existingCache.isFinanceLocked);
+      setTodaySpendVnd(existingCache.todaySpendVnd);
+      setTodayFocusMinutes(existingCache.todayFocusMinutes);
+      setTodayFocusSessions(existingCache.todayFocusSessions);
+      setNotesCount(existingCache.notesCount);
+      setIsLoading(false);
+    } else {
       setIsLoading(true);
     }
     try {
