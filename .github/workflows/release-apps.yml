@@ -98,8 +98,21 @@ jobs:
           distribution: "temurin"
           java-version: "17"
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Setup Android SDK (pre-installed on ubuntu-latest)
+        run: |
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER=$(find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)
+          fi
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "::error::Could not locate sdkmanager under $SDK_DIR"
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -127,11 +140,11 @@ jobs:
           if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
             echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > /tmp/kayden-release.jks
             export ANDROID_KEYSTORE_PATH=/tmp/kayden-release.jks
-            gradle --no-daemon assembleRelease
+            gradle --no-daemon --stacktrace assembleRelease
             cp app/build/outputs/apk/release/app-release.apk ../../dist/Kayden-Base-Android.apk
           else
             echo "::notice::ANDROID_KEYSTORE_* secrets not set; building installable debug-signed APK."
-            gradle --no-daemon assembleDebug
+            gradle --no-daemon --stacktrace assembleDebug
             cp app/build/outputs/apk/debug/app-debug.apk ../../dist/Kayden-Base-Android.apk
           fi
 
