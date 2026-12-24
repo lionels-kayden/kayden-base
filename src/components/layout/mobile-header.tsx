@@ -5,7 +5,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Search, WifiOff, RefreshCw, Plus, Mic } from "lucide-react";
 import { ThemeToggle } from "./theme-toggle";
+import { LanguageToggle } from "./language-toggle";
 import { NotificationCenter } from "./notification-center";
+import { useI18n } from "@/lib/i18n/locale-store";
 import {
   COMMAND_PALETTE_OPEN_EVENT,
   QUICK_CAPTURE_OPEN_EVENT,
@@ -16,24 +18,9 @@ import {
   subscribeConnectivity,
 } from "@/lib/offline/use-connectivity-store";
 
-const ROUTE_TITLES: Array<{ prefix: string; title: string }> = [
-  { prefix: "/dashboard", title: "Dashboard" },
-  { prefix: "/boards", title: "Projects & Kanban" },
-  { prefix: "/calendar", title: "Lịch trình" },
-  { prefix: "/tasks", title: "Nhiệm vụ cá nhân" },
-  { prefix: "/pomodoro", title: "Focus Studio" },
-  { prefix: "/sheets", title: "Family & Sheet" },
-  { prefix: "/finance", title: "Tài chính" },
-  { prefix: "/habits-crm", title: "Daily Habits" },
-  { prefix: "/habits", title: "Daily Habits" },
-  { prefix: "/network", title: "Network & CRM" },
-  { prefix: "/notes", title: "Second Brain" },
-  { prefix: "/vault", title: "Két sắt" },
-  { prefix: "/settings", title: "Cài đặt" },
-];
-
 export function MobileHeader() {
   const pathname = usePathname();
+  const { t } = useI18n();
   const isOnline = useConnectivityStore((s) => s.isOnline);
   const pendingCount = useConnectivityStore((s) => s.pendingCount);
 
@@ -41,8 +28,24 @@ export function MobileHeader() {
     return subscribeConnectivity();
   }, []);
 
+  const routeTitles: Array<{ prefix: string; title: string }> = [
+    { prefix: "/dashboard", title: t.nav.items.dashboard.full },
+    { prefix: "/boards", title: t.nav.items.boards.full },
+    { prefix: "/calendar", title: t.nav.items.calendar.full },
+    { prefix: "/tasks", title: t.nav.items.tasks.full },
+    { prefix: "/pomodoro", title: t.nav.items.pomodoro.full },
+    { prefix: "/sheets", title: t.nav.items.sheets.full },
+    { prefix: "/finance", title: t.nav.items.finance.full },
+    { prefix: "/habits-crm", title: t.nav.items.habits.full },
+    { prefix: "/habits", title: t.nav.items.habits.full },
+    { prefix: "/network", title: t.nav.items.network.full },
+    { prefix: "/notes", title: t.nav.items.notes.full },
+    { prefix: "/vault", title: t.nav.items.vault.full },
+    { prefix: "/settings", title: t.nav.items.settings.full },
+  ];
+
   const currentTitle =
-    ROUTE_TITLES.find((r) => pathname.startsWith(r.prefix))?.title || "Kayden Base";
+    routeTitles.find((r) => pathname.startsWith(r.prefix))?.title || "Kayden Base";
 
   return (
     <header className="md:hidden sticky top-0 z-30 pt-safe border-b border-border bg-card/90 backdrop-blur-lg shrink-0">
@@ -104,12 +107,14 @@ export function MobileHeader() {
           <button
             type="button"
             onClick={() => window.dispatchEvent(new CustomEvent(COMMAND_PALETTE_OPEN_EVENT))}
-            aria-label="Tìm kiếm nhanh"
-            title="Tìm kiếm nhanh (Ctrl+K)"
+            aria-label={t.nav.quickSearch}
+            title={`${t.nav.quickSearch} (Ctrl+K)`}
             className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border/60 bg-background/60 text-muted-foreground hover:text-foreground hover:bg-accent/70 transition-colors"
           >
             <Search className="h-4 w-4" />
           </button>
+
+          <LanguageToggle variant="compact" />
 
           <ThemeToggle variant="icon" />
 

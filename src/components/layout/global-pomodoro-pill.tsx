@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { usePomodoroStore } from "@/features/pomodoro/store/use-pomodoro-store";
 import { useAmbientAudioStore } from "@/features/pomodoro/store/use-ambient-audio-store";
+import { useI18n } from "@/lib/i18n/locale-store";
 
 function formatClock(secs: number): string {
   const safe = Math.max(0, Math.floor(secs));
@@ -25,6 +26,7 @@ function formatClock(secs: number): string {
 
 export function GlobalPomodoroPill() {
   const pathname = usePathname();
+  const { t } = useI18n();
   const mode = usePomodoroStore((s) => s.mode);
   const status = usePomodoroStore((s) => s.status);
   const secondsLeft = usePomodoroStore((s) => s.secondsLeft);
@@ -71,17 +73,17 @@ export function GlobalPomodoroPill() {
     if (status === "running") {
       const badge =
         mode === "short_break" || mode === "long_break"
-          ? "☕ Nghỉ ngơi"
+          ? t.pomodoroPill.breakMode
           : mode === "stopwatch"
-            ? "⚡ Flow"
-            : "🍅 Tập trung";
+            ? t.pomodoroPill.flowMode
+            : t.pomodoroPill.focusMode;
       document.title = `(${timeDisplay}) ${badge} • Kayden Base`;
     } else if (status === "paused") {
-      document.title = `(Tạm dừng ${timeDisplay}) • Kayden Base`;
+      document.title = `(${t.pomodoroPill.pausedPrefix} ${timeDisplay}) • Kayden Base`;
     } else if (prevStatus !== "idle") {
       document.title = "Kayden Base";
     }
-  }, [status, mode, timeDisplay]);
+  }, [status, mode, timeDisplay, t.pomodoroPill]);
 
   if (pathname.startsWith("/pomodoro")) {
     return null;
@@ -93,22 +95,24 @@ export function GlobalPomodoroPill() {
     return (
       <div
         role="region"
-        aria-label="Âm thanh môi trường đang phát"
+        aria-label={t.pomodoroPill.ambientPlaying}
         className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] left-3 md:bottom-6 md:right-24 md:left-auto z-40 max-w-[calc(100vw-6rem)]"
       >
         <div className="flex items-center gap-2 rounded-full border border-border/80 bg-card/95 backdrop-blur-xl px-3 py-1.5 shadow-xl overflow-hidden">
           <Link
             href="/pomodoro"
             className="flex items-center gap-2 min-w-0 pr-1 hover:opacity-80 transition-opacity"
-            title="Mở Focus Studio"
+            title={t.pomodoroPill.openFocusStudio}
           >
             <span className="flex h-7 w-7 items-center justify-center rounded-full shrink-0 bg-primary/15 text-primary animate-pulse">
               <Volume2 className="h-3.5 w-3.5" />
             </span>
             <div className="min-w-0 leading-tight">
-              <p className="text-xs font-semibold text-foreground">Âm thanh nền</p>
+              <p className="text-xs font-semibold text-foreground">
+                {t.pomodoroPill.ambientPlaying}
+              </p>
               <p className="text-[10px] text-muted-foreground">
-                {ambientMuted ? "Đang tắt tiếng" : "Đang phát xuyên trang"}
+                {ambientMuted ? t.pomodoroPill.muted : t.pomodoroPill.playingAcrossTabs}
               </p>
             </div>
           </Link>
@@ -117,8 +121,8 @@ export function GlobalPomodoroPill() {
             <button
               type="button"
               onClick={toggleAmbientMute}
-              aria-label={ambientMuted ? "Bật tiếng âm thanh nền" : "Tắt tiếng âm thanh nền"}
-              title={ambientMuted ? "Bật tiếng" : "Tắt tiếng"}
+              aria-label={ambientMuted ? t.pomodoroPill.unmuteAmbient : t.pomodoroPill.muteAmbient}
+              title={ambientMuted ? t.pomodoroPill.unmuteAmbient : t.pomodoroPill.muteAmbient}
               className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-muted/60 text-foreground hover:bg-muted transition-colors"
             >
               {ambientMuted ? (
@@ -130,8 +134,8 @@ export function GlobalPomodoroPill() {
             <button
               type="button"
               onClick={toggleAmbientPlay}
-              aria-label="Tạm dừng âm thanh nền"
-              title="Tạm dừng âm thanh nền"
+              aria-label={t.pomodoroPill.pauseAmbient}
+              title={t.pomodoroPill.pauseAmbient}
               className="inline-flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
             >
               <Pause className="h-3.5 w-3.5" />
@@ -148,10 +152,10 @@ export function GlobalPomodoroPill() {
     linkedTarget?.title ||
     sessionIntention?.trim() ||
     (isBreak
-      ? "Giờ nghỉ ngơi"
+      ? t.pomodoroPill.breakMode
       : mode === "stopwatch"
-        ? "Flow Stopwatch"
-        : "Deep Work");
+        ? t.pomodoroPill.flowMode
+        : t.pomodoroPill.focusMode);
 
   return (
     <div

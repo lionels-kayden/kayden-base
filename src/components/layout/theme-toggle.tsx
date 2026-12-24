@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useTheme } from "next-themes";
 import { Sun, Moon, Monitor } from "lucide-react";
+import { useI18n } from "@/lib/i18n/locale-store";
 import { cn } from "@/lib/utils";
 
 interface ThemeToggleProps {
@@ -12,6 +13,7 @@ interface ThemeToggleProps {
 
 export function ThemeToggle({ variant = "icon", className }: ThemeToggleProps) {
   const { theme, resolvedTheme, setTheme } = useTheme();
+  const { locale } = useI18n();
   const [mounted, setMounted] = React.useState(false);
 
   React.useEffect(() => {
@@ -20,11 +22,18 @@ export function ThemeToggle({ variant = "icon", className }: ThemeToggleProps) {
 
   if (variant === "segmented") {
     const activeTheme = mounted ? theme || "system" : "system";
-    const options = [
-      { value: "light", label: "Sáng", icon: Sun },
-      { value: "dark", label: "Tối", icon: Moon },
-      { value: "system", label: "Hệ thống", icon: Monitor },
-    ] as const;
+    const options =
+      locale === "en"
+        ? ([
+            { value: "light", label: "Light", icon: Sun },
+            { value: "dark", label: "Dark", icon: Moon },
+            { value: "system", label: "System", icon: Monitor },
+          ] as const)
+        : ([
+            { value: "light", label: "Sáng", icon: Sun },
+            { value: "dark", label: "Tối", icon: Moon },
+            { value: "system", label: "Hệ thống", icon: Monitor },
+          ] as const);
 
     return (
       <div

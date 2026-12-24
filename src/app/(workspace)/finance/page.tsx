@@ -21,6 +21,7 @@ import { useFinanceSummary } from "@/features/finance/hooks/use-finance-summary"
 import { NetWorthWalletsBar } from "@/features/finance/components/net-worth-wallets-bar";
 import { TransactionsLedger } from "@/features/finance/components/transactions-ledger";
 import { useAuthUser } from "@/features/auth/hooks/use-auth-user";
+import { useI18n } from "@/lib/i18n/locale-store";
 import {
   getWorkspaceCache,
   readWorkspaceUiState,
@@ -220,6 +221,7 @@ function FinanceDashboardContent() {
   const isDemo = isLocalDemoMode();
   const { user } = useAuthUser();
   const { isUnlocked } = useSecurityLock();
+  const { t } = useI18n();
   const seed = useMemo(() => getInitialFinanceSeed(), []);
 
   const cachedFinance = useMemo(
@@ -464,18 +466,18 @@ function FinanceDashboardContent() {
         <div>
           <div className="flex items-center gap-2.5">
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
-              Finance
+              {t.pages.finance.title}
             </h1>
             <Badge
               variant="outline"
               className="gap-1 border-emerald-500/40 text-emerald-600 bg-emerald-500/10 font-semibold text-xs py-0.5"
             >
               <ShieldCheck className="h-3 w-3" />
-              Đã mở khóa bảo mật PIN
+              {t.pages.finance.badge}
             </Badge>
           </div>
           <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-            Quản lý đa ví đa tiền tệ quy đổi VND, chia tiền nhóm đối soát công nợ, theo dõi đăng ký định kỳ và quét hóa đơn AI.
+            {t.pages.finance.subtitle}
           </p>
         </div>
 

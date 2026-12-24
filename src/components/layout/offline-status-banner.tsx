@@ -18,10 +18,12 @@ import {
   type LocalFirstSyncSnapshot,
 } from "@/lib/rust-api/local-first-sync";
 import { isLocalDemoMode } from "@/lib/demo-mode";
+import { useI18n } from "@/lib/i18n/locale-store";
 import { toast } from "sonner";
 
 export function OfflineStatusBanner() {
   const isDemo = isLocalDemoMode();
+  const { t } = useI18n();
   const isOnline = useConnectivityStore((s) => s.isOnline);
   const pendingCount = useConnectivityStore((s) => s.pendingCount);
   const failedCount = useConnectivityStore((s) => s.failedCount);
@@ -122,14 +124,14 @@ export function OfflineStatusBanner() {
         )}
         <span className="truncate font-medium">
           {failedCount > 0 && !isDemo
-            ? `Có ${failedCount} thay đổi đồng bộ thất bại.`
+            ? `${failedCount} ${t.offlineBanner.failedChanges}`
             : totalConflicts > 0 && !isDemo
-              ? `Phát hiện ${totalConflicts} bản sao xung đột cần xem lại (không mất dữ liệu).`
+              ? `${totalConflicts} ${t.offlineBanner.conflictDetected}`
               : totalPending > 0 && !isDemo
                 ? isOnline
-                  ? `Đang có ${totalPending} thay đổi cục bộ chờ đồng bộ lên máy chủ.`
-                  : `Đang ngoại tuyến • ${totalPending} thay đổi đang lưu tạm trong máy.`
-                : "Đang làm việc ngoại tuyến (Offline Mode)."}
+                  ? `${totalPending} ${t.offlineBanner.pendingOnline}`
+                  : `${totalPending} ${t.offlineBanner.pendingOffline}`
+                : t.offlineBanner.offlineMode}
         </span>
       </div>
 
@@ -143,7 +145,7 @@ export function OfflineStatusBanner() {
           className="h-7 px-2.5 text-[11px] gap-1 shrink-0 bg-background/80"
         >
           <RefreshCw className={`h-3 w-3 ${isSyncing || sqliteSync.syncing ? "animate-spin" : ""}`} />
-          <span>{failedCount > 0 ? "Thử lại" : "Đồng bộ ngay"}</span>
+          <span>{failedCount > 0 ? t.offlineBanner.retry : t.offlineBanner.syncNow}</span>
         </Button>
       )}
     </div>

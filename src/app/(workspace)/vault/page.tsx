@@ -12,6 +12,7 @@ import {
   peekStoredItem,
 } from "@/lib/offline/local-persistence";
 import { isLocalDemoMode } from "@/lib/demo-mode";
+import { useI18n } from "@/lib/i18n/locale-store";
 import { getProjectsAction } from "@/features/boards/actions";
 import {
   VaultDashboard,
@@ -64,6 +65,7 @@ function computeDemoMaskedPreview(
 function VaultContent() {
   const isDemo = isLocalDemoMode();
   const { user } = useAuthUser();
+  const { t } = useI18n();
 
   const cachedVault = useMemo(
     () =>
@@ -273,15 +275,15 @@ function VaultContent() {
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
-              Encrypted Vault
+              {t.pages.vault.title}
             </h1>
             <span className="inline-flex items-center gap-1 whitespace-nowrap shrink-0 text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
               <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-              <span>AES-256-GCM 128-bit</span>
+              <span>{t.pages.vault.badge}</span>
             </span>
           </div>
           <p className="text-muted-foreground mt-1 text-sm">
-            Lưu trữ an toàn mật khẩu, thẻ ngân hàng, tài liệu cá nhân và khóa API. Dữ liệu chỉ giải mã trong RAM khi đã mở khóa PIN/WebAuthn.
+            {t.pages.vault.subtitle}
           </p>
         </div>
       </div>

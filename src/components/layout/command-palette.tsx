@@ -31,7 +31,9 @@ import {
   Loader2,
   Zap,
   FileSpreadsheet,
+  Globe,
 } from "lucide-react";
+import { useI18n } from "@/lib/i18n/locale-store";
 import { parseVietnameseNaturalInput, ParsedNaturalInput } from "@/lib/nlp/vi-parser";
 import { syncGoogleCalendarAction, ensureDriveHierarchyAction } from "@/features/integrations/actions";
 
@@ -164,6 +166,7 @@ export function CommandPalette({ autoOpen = false }: { autoOpen?: boolean } = {}
   const [isSearching, setIsSearching] = React.useState(false);
   const router = useRouter();
   const { setTheme } = useTheme();
+  const { t, toggleLocale, locale } = useI18n();
 
   const closePalette = React.useCallback(() => {
     setOpen(false);
@@ -273,7 +276,7 @@ export function CommandPalette({ autoOpen = false }: { autoOpen?: boolean } = {}
                 <Command.Input
                   value={query}
                   onValueChange={handleQueryChange}
-                  placeholder="Tìm Nhiệm vụ, Ghi chú, Thẻ Kanban, Đối tác CRM, Giao dịch hoặc nhập 'Ăn phở 50k'..."
+                  placeholder={t.commandPalette.placeholder}
                   className="w-full bg-transparent py-3 text-sm outline-none placeholder:text-muted-foreground"
                   autoFocus
                 />
@@ -346,7 +349,7 @@ export function CommandPalette({ autoOpen = false }: { autoOpen?: boolean } = {}
                 )}
 
                 <Command.Empty className="py-6 text-center text-sm text-muted-foreground">
-                  Không tìm thấy lệnh phù hợp. Thử gõ nội dung chi tiêu hoặc tên module.
+                  {t.commandPalette.empty}
                 </Command.Empty>
 
                 <Command.Group
@@ -407,7 +410,7 @@ export function CommandPalette({ autoOpen = false }: { autoOpen?: boolean } = {}
                 </Command.Group>
 
                 <Command.Group
-                  heading="Điều hướng nhanh (Navigation)"
+                  heading={t.commandPalette.groupNavigate}
                   className="px-2 py-1.5 mt-2 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-muted-foreground"
                 >
                   <Command.Item
@@ -415,84 +418,84 @@ export function CommandPalette({ autoOpen = false }: { autoOpen?: boolean } = {}
                     className="flex items-center space-x-2 px-2.5 py-2 rounded-md hover:bg-accent data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground cursor-pointer"
                   >
                     <LayoutDashboard className="h-4 w-4 text-blue-500" />
-                    <span>Dashboard</span>
+                    <span>{t.nav.items.dashboard.full}</span>
                   </Command.Item>
                   <Command.Item
                     onSelect={() => runCommand(() => router.push("/boards"))}
                     className="flex items-center space-x-2 px-2.5 py-2 rounded-md hover:bg-accent data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground cursor-pointer"
                   >
                     <Kanban className="h-4 w-4 text-indigo-500" />
-                    <span>Projects & Kanban</span>
+                    <span>{t.nav.items.boards.full}</span>
                   </Command.Item>
                   <Command.Item
                     onSelect={() => runCommand(() => router.push("/calendar"))}
                     className="flex items-center space-x-2 px-2.5 py-2 rounded-md hover:bg-accent data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground cursor-pointer"
                   >
                     <Calendar className="h-4 w-4 text-amber-500" />
-                    <span>Calendar & Time-block</span>
+                    <span>{t.nav.items.calendar.full}</span>
                   </Command.Item>
                   <Command.Item
                     onSelect={() => runCommand(() => router.push("/tasks"))}
                     className="flex items-center space-x-2 px-2.5 py-2 rounded-md hover:bg-accent data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground cursor-pointer"
                   >
                     <CheckSquare className="h-4 w-4 text-emerald-500" />
-                    <span>Nhiệm vụ cá nhân (Personal Tasks)</span>
+                    <span>{t.nav.items.tasks.full}</span>
                   </Command.Item>
                   <Command.Item
                     onSelect={() => runCommand(() => router.push("/pomodoro"))}
                     className="flex items-center space-x-2 px-2.5 py-2 rounded-md hover:bg-accent data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground cursor-pointer"
                   >
                     <Clock className="h-4 w-4 text-rose-500" />
-                    <span>Focus Studio</span>
+                    <span>{t.nav.items.pomodoro.full}</span>
                   </Command.Item>
                   <Command.Item
                     onSelect={() => runCommand(() => router.push("/sheets"))}
                     className="flex items-center space-x-2 px-2.5 py-2 rounded-md hover:bg-accent data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground cursor-pointer"
                   >
                     <FileSpreadsheet className="h-4 w-4 text-emerald-500" />
-                    <span>Quản lý Family &amp; Google Sheet</span>
+                    <span>{t.nav.items.sheets.full}</span>
                   </Command.Item>
                   <Command.Item
                     onSelect={() => runCommand(() => router.push("/finance"))}
                     className="flex items-center space-x-2 px-2.5 py-2 rounded-md hover:bg-accent data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground cursor-pointer"
                   >
                     <Wallet className="h-4 w-4 text-emerald-500" />
-                    <span>Finance (PIN Protected)</span>
+                    <span>{t.nav.items.finance.full}</span>
                   </Command.Item>
                   <Command.Item
                     onSelect={() => runCommand(() => router.push("/habits"))}
                     className="flex items-center space-x-2 px-2.5 py-2 rounded-md hover:bg-accent data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground cursor-pointer"
                   >
                     <Flame className="h-4 w-4 text-orange-500" />
-                    <span>Daily Habits</span>
+                    <span>{t.nav.items.habits.full}</span>
                   </Command.Item>
                   <Command.Item
                     onSelect={() => runCommand(() => router.push("/network"))}
                     className="flex items-center space-x-2 px-2.5 py-2 rounded-md hover:bg-accent data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground cursor-pointer"
                   >
                     <Users className="h-4 w-4 text-violet-500" />
-                    <span>Network & CRM</span>
+                    <span>{t.nav.items.network.full}</span>
                   </Command.Item>
                   <Command.Item
                     onSelect={() => runCommand(() => router.push("/notes"))}
                     className="flex items-center space-x-2 px-2.5 py-2 rounded-md hover:bg-accent data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground cursor-pointer"
                   >
                     <Brain className="h-4 w-4 text-purple-500" />
-                    <span>Second Brain</span>
+                    <span>{t.nav.items.notes.full}</span>
                   </Command.Item>
                   <Command.Item
                     onSelect={() => runCommand(() => router.push("/vault"))}
                     className="flex items-center space-x-2 px-2.5 py-2 rounded-md hover:bg-accent data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground cursor-pointer"
                   >
                     <ShieldCheck className="h-4 w-4 text-teal-500" />
-                    <span>Vault (Encrypted)</span>
+                    <span>{t.nav.items.vault.full}</span>
                   </Command.Item>
                   <Command.Item
                     onSelect={() => runCommand(() => router.push("/settings"))}
                     className="flex items-center space-x-2 px-2.5 py-2 rounded-md hover:bg-accent data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground cursor-pointer"
                   >
                     <Settings className="h-4 w-4 text-slate-500" />
-                    <span>Settings</span>
+                    <span>{t.nav.items.settings.full}</span>
                   </Command.Item>
                 </Command.Group>
 
@@ -531,44 +534,60 @@ export function CommandPalette({ autoOpen = false }: { autoOpen?: boolean } = {}
                 </Command.Group>
 
                 <Command.Group
-                  heading="Giao diện & Cửa sổ"
+                  heading={t.commandPalette.groupTheme}
                   className="px-2 py-1.5 mt-2 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-muted-foreground"
                 >
                   <Command.Item
                     onSelect={() =>
                       runCommand(() => {
+                        toggleLocale();
+                        toast.success(
+                          locale === "vi"
+                            ? "Switched to English"
+                            : "Đã chuyển sang Tiếng Việt"
+                        );
+                      })
+                    }
+                    className="flex items-center space-x-2 px-2.5 py-2 rounded-md hover:bg-accent data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground cursor-pointer"
+                  >
+                    <Globe className="h-4 w-4 text-primary" />
+                    <span>{t.commandPalette.actionSwitchLanguage}</span>
+                  </Command.Item>
+                  <Command.Item
+                    onSelect={() =>
+                      runCommand(() => {
                         setTheme("dark");
-                        toast.success("Đã chuyển sang chế độ Tối (Dark Mode)");
+                        toast.success(t.commandPalette.themeDark);
                       })
                     }
                     className="flex items-center space-x-2 px-2.5 py-2 rounded-md hover:bg-accent data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground cursor-pointer"
                   >
                     <Moon className="h-4 w-4 text-indigo-400" />
-                    <span>Chuyển giao diện Tối (Dark Mode)</span>
+                    <span>{t.commandPalette.themeDark}</span>
                   </Command.Item>
                   <Command.Item
                     onSelect={() =>
                       runCommand(() => {
                         setTheme("light");
-                        toast.success("Đã chuyển sang chế độ Sáng (Light Mode)");
+                        toast.success(t.commandPalette.themeLight);
                       })
                     }
                     className="flex items-center space-x-2 px-2.5 py-2 rounded-md hover:bg-accent data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground cursor-pointer"
                   >
                     <Sun className="h-4 w-4 text-amber-500" />
-                    <span>Chuyển giao diện Sáng (Light Mode)</span>
+                    <span>{t.commandPalette.themeLight}</span>
                   </Command.Item>
                   <Command.Item
                     onSelect={() =>
                       runCommand(() => {
                         setTheme("system");
-                        toast.success("Đã bật giao diện tự động theo Hệ thống");
+                        toast.success(t.commandPalette.themeSystem);
                       })
                     }
                     className="flex items-center space-x-2 px-2.5 py-2 rounded-md hover:bg-accent data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground cursor-pointer"
                   >
                     <Monitor className="h-4 w-4 text-sky-500" />
-                    <span>Giao diện theo Hệ thống (Auto)</span>
+                    <span>{t.commandPalette.themeSystem}</span>
                   </Command.Item>
                   <Command.Item
                     onSelect={() =>
@@ -577,7 +596,7 @@ export function CommandPalette({ autoOpen = false }: { autoOpen?: boolean } = {}
                     className="flex items-center space-x-2 px-2.5 py-2 rounded-md hover:bg-accent data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground cursor-pointer"
                   >
                     <PanelLeft className="h-4 w-4 text-muted-foreground" />
-                    <span>Thu gọn / Mở rộng thanh điều hướng (Ctrl+B)</span>
+                    <span>{t.commandPalette.actionToggleSidebar}</span>
                   </Command.Item>
                 </Command.Group>
               </Command.List>

@@ -32,33 +32,34 @@ import { useNotificationsStore } from "@/features/integrations/use-notifications
 import { isLocalDemoMode } from "@/lib/demo-mode";
 import { clearAllLocalUserCache } from "@/lib/offline/local-persistence";
 import { ThemeToggle } from "./theme-toggle";
+import { LanguageToggle } from "./language-toggle";
+import { useI18n } from "@/lib/i18n/locale-store";
 import { COMMAND_PALETTE_OPEN_EVENT } from "./workspace-events";
 import { usePwaInstall } from "@/hooks/use-pwa-install";
 import { AppDownloadDialog } from "./app-download-dialog";
 import { usePomodoroStore } from "@/features/pomodoro/store/use-pomodoro-store";
 import { toast } from "sonner";
 
-const primaryMobileItems = [
-  { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-  { name: "Projects", href: "/boards", icon: Kanban },
-  { name: "Calendar", href: "/calendar", icon: Calendar },
-  { name: "Finance", href: "/finance", icon: Wallet },
-];
-
-const moreMobileItems = [
-  { name: "Nhiệm vụ cá nhân", href: "/tasks", icon: CheckSquare },
-  { name: "Focus Studio", href: "/pomodoro", icon: Clock },
-  { name: "Family & Sheet", href: "/sheets", icon: FileSpreadsheet },
-  { name: "Daily Habits", href: "/habits", icon: Flame },
-  { name: "Network & CRM", href: "/network", icon: Users },
-  { name: "Second Brain", href: "/notes", icon: Brain },
-  { name: "Vault (Bảo mật)", href: "/vault", icon: ShieldCheck },
-  { name: "Settings", href: "/settings", icon: Settings },
-];
-
 export function MobileNav() {
   const pathname = usePathname();
   const router = useRouter();
+  const { t } = useI18n();
+  const primaryMobileItems = [
+    { name: t.nav.items.dashboard.short, href: "/dashboard", icon: LayoutDashboard },
+    { name: t.nav.items.boards.short, href: "/boards", icon: Kanban },
+    { name: t.nav.items.calendar.short, href: "/calendar", icon: Calendar },
+    { name: t.nav.items.finance.short, href: "/finance", icon: Wallet },
+  ];
+  const moreMobileItems = [
+    { name: t.nav.items.tasks.full, href: "/tasks", icon: CheckSquare },
+    { name: t.nav.items.pomodoro.full, href: "/pomodoro", icon: Clock },
+    { name: t.nav.items.sheets.full, href: "/sheets", icon: FileSpreadsheet },
+    { name: t.nav.items.habits.full, href: "/habits", icon: Flame },
+    { name: t.nav.items.network.full, href: "/network", icon: Users },
+    { name: t.nav.items.notes.full, href: "/notes", icon: Brain },
+    { name: t.nav.items.vault.full, href: "/vault", icon: ShieldCheck },
+    { name: t.nav.items.settings.full, href: "/settings", icon: Settings },
+  ];
   const prefetchedRef = useRef<Set<string>>(new Set());
   const handlePrefetch = (href: string) => {
     if (prefetchedRef.current.has(href)) return;
@@ -93,7 +94,7 @@ export function MobileNav() {
   const handleManualLock = () => {
     lock();
     setMoreOpen(false);
-    toast.info("Đã khóa các mục bảo mật (Finance & Vault).");
+    toast.info(t.nav.lockSuccess);
   };
 
   const handleLogout = async () => {
@@ -113,11 +114,11 @@ export function MobileNav() {
       useNotificationsStore.getState().resetNotifications();
       useAuthStore.getState().resetAuth();
       setMoreOpen(false);
-      toast.success("Đã đăng xuất khỏi tài khoản.");
+      toast.success(t.nav.logoutSuccess);
       router.push("/login");
       router.refresh();
     } catch {
-      toast.error("Đăng xuất thất bại.");
+      toast.error(t.nav.logoutFailed);
     } finally {
       setIsLoggingOut(false);
     }
@@ -138,20 +139,26 @@ export function MobileNav() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-2 border-b border-border/60">
-              <span className="text-sm font-semibold">Tất cả phân hệ & Bảo mật</span>
+              <span className="text-sm font-semibold">{t.nav.navigationMenu}</span>
               <button
                 type="button"
                 onClick={() => setMoreOpen(false)}
                 className="p-1.5 rounded-md text-muted-foreground hover:text-foreground"
-                aria-label="Đóng menu"
+                aria-label={t.nav.closeMenu}
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-muted-foreground">Giao diện</span>
-              <ThemeToggle variant="segmented" />
+              <span className="text-xs font-medium text-muted-foreground">
+                {t.nav.languageLabel}
+              </span>
+              <LanguageToggle variant="segmented" />
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <ThemeToggle variant="segmented" className="w-full justify-center" />
             </div>
 
             <button
@@ -164,7 +171,7 @@ export function MobileNav() {
             >
               <span className="flex items-center gap-2 min-w-0">
                 <Search className="h-4 w-4 shrink-0 text-primary" />
-                <span className="truncate">Tìm kiếm nhanh toàn Workspace...</span>
+                <span className="truncate">{t.nav.quickSearch}</span>
               </span>
               <kbd className="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded bg-background border border-border/80 text-muted-foreground">
                 Ctrl K
@@ -207,7 +214,7 @@ export function MobileNav() {
                 className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-primary/30 bg-primary/10 text-primary text-xs font-semibold"
               >
                 <Download className="h-3.5 w-3.5 shrink-0" />
-                <span>Tải ứng dụng (APK / TestFlight / PC)</span>
+                <span>{t.nav.downloadAppMobile}</span>
               </button>
             )}
 
@@ -219,7 +226,7 @@ export function MobileNav() {
                   className="flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400 text-xs font-semibold"
                 >
                   <Lock className="h-3.5 w-3.5" />
-                  <span>Khóa bảo mật</span>
+                  <span>{t.nav.lockSecurity}</span>
                 </button>
               )}
               <button
@@ -233,7 +240,7 @@ export function MobileNav() {
                 ) : (
                   <LogOut className="h-3.5 w-3.5" />
                 )}
-                <span>{isLoggingOut ? "Đang đăng xuất..." : "Đăng xuất"}</span>
+                <span>{isLoggingOut ? t.nav.loggingOut : t.nav.logout}</span>
               </button>
             </div>
           </div>
@@ -274,7 +281,7 @@ export function MobileNav() {
           )}
         >
           <MoreHorizontal className="h-5 w-5 mb-0.5" />
-          <span>Thêm</span>
+          <span>{t.nav.more}</span>
         </button>
       </nav>
       <AppDownloadDialog open={downloadOpen} onOpenChange={setDownloadOpen} />

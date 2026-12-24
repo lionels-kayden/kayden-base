@@ -16,6 +16,7 @@ import {
   EVENT_RESET,
 } from "@/lib/offline/local-persistence";
 import { isLocalDemoMode } from "@/lib/demo-mode";
+import { useI18n } from "@/lib/i18n/locale-store";
 import {
   AIBriefing,
   Project,
@@ -114,6 +115,7 @@ const DEFAULT_DASHBOARD_WIDGETS: DashboardWidgetConfig[] = [
 export default function DashboardPage() {
   const { user } = useAuthUser();
   const isDemo = isLocalDemoMode();
+  const { t } = useI18n();
 
   const calendarSeed = useMemo(
     () =>
@@ -726,7 +728,9 @@ export default function DashboardPage() {
                 </span>
                 <FileText className="h-4 w-4 text-purple-500" />
               </div>
-              <div className="text-xl font-bold font-mono">{notesCount} ghi chú</div>
+              <div className="text-xl font-bold font-mono">
+                {notesCount} {t.pages.dashboard.notesCountSuffix}
+              </div>
               <p className="text-[11px] text-muted-foreground mt-0.5">
                 Vector Search RAG sẵn sàng
               </p>

@@ -29,6 +29,8 @@ import {
 } from "lucide-react";
 import { NotificationCenter } from "./notification-center";
 import { ThemeToggle } from "./theme-toggle";
+import { LanguageToggle } from "./language-toggle";
+import { useI18n } from "@/lib/i18n/locale-store";
 import {
   COMMAND_PALETTE_OPEN_EVENT,
   SIDEBAR_TOGGLE_EVENT,
@@ -52,34 +54,6 @@ import { usePomodoroStore } from "@/features/pomodoro/store/use-pomodoro-store";
 import { useNotificationsStore } from "@/features/integrations/use-notifications-store";
 import { toast } from "sonner";
 
-const navigationGroups = [
-  {
-    label: "Không gian làm việc",
-    items: [
-      { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-      { name: "Projects & Kanban", href: "/boards", icon: Kanban },
-      { name: "Calendar & Time-block", href: "/calendar", icon: Calendar },
-      { name: "Nhiệm vụ cá nhân", href: "/tasks", icon: CheckSquare },
-      { name: "Focus Studio", href: "/pomodoro", icon: Clock },
-      { name: "Family & Sheet", href: "/sheets", icon: FileSpreadsheet },
-    ],
-  },
-  {
-    label: "Cá nhân & Tri thức",
-    items: [
-      { name: "Finance", href: "/finance", icon: Wallet, locked: true },
-      { name: "Daily Habits", href: "/habits", icon: Flame },
-      { name: "Network & CRM", href: "/network", icon: Users },
-      { name: "Second Brain", href: "/notes", icon: Brain },
-      { name: "Vault", href: "/vault", icon: ShieldCheck, locked: true },
-    ],
-  },
-  {
-    label: "Hệ thống",
-    items: [{ name: "Settings", href: "/settings", icon: Settings }],
-  },
-];
-
 const SIDEBAR_COLLAPSE_STORAGE_KEY = "workspace_os_sidebar_collapsed";
 
 const PRIMARY_PREFETCH_ROUTES = new Set([
@@ -99,6 +73,37 @@ export function Sidebar() {
     prefetchedRef.current.add(href);
     router.prefetch(href);
   };
+  const { t } = useI18n();
+  const navigationGroups = [
+    {
+      key: "workspace",
+      label: t.nav.groups.workspace,
+      items: [
+        { name: t.nav.items.dashboard.full, href: "/dashboard", icon: LayoutDashboard },
+        { name: t.nav.items.boards.full, href: "/boards", icon: Kanban },
+        { name: t.nav.items.calendar.full, href: "/calendar", icon: Calendar },
+        { name: t.nav.items.tasks.full, href: "/tasks", icon: CheckSquare },
+        { name: t.nav.items.pomodoro.full, href: "/pomodoro", icon: Clock },
+        { name: t.nav.items.sheets.full, href: "/sheets", icon: FileSpreadsheet },
+      ],
+    },
+    {
+      key: "personal",
+      label: t.nav.groups.personal,
+      items: [
+        { name: t.nav.items.finance.full, href: "/finance", icon: Wallet, locked: true },
+        { name: t.nav.items.habits.full, href: "/habits", icon: Flame },
+        { name: t.nav.items.network.full, href: "/network", icon: Users },
+        { name: t.nav.items.notes.full, href: "/notes", icon: Brain },
+        { name: t.nav.items.vault.full, href: "/vault", icon: ShieldCheck, locked: true },
+      ],
+    },
+    {
+      key: "system",
+      label: t.nav.groups.system,
+      items: [{ name: t.nav.items.settings.full, href: "/settings", icon: Settings }],
+    },
+  ];
   const { user, profile } = useAuthUser();
   const { isUnlocked, lock, hydrate } = useSecurityLock();
   const { isDesktopApp } = usePwaInstall();
@@ -188,11 +193,11 @@ export function Sidebar() {
       useAmbientAudioStore.getState().teardown();
       useNotificationsStore.getState().resetNotifications();
       useAuthStore.getState().resetAuth();
-      toast.success("Đã đăng xuất khỏi tài khoản.");
+      toast.success(t.nav.logoutSuccess);
       router.push("/login");
       router.refresh();
     } catch {
-      toast.error("Đăng xuất thất bại.");
+      toast.error(t.nav.logoutFailed);
     } finally {
       setIsLoggingOut(false);
     }
@@ -200,7 +205,7 @@ export function Sidebar() {
 
   const handleManualLock = () => {
     lock();
-    toast.info("Đã khóa các mục bảo mật (Finance & Vault).");
+    toast.info(t.nav.lockSuccess);
   };
 
   const displayName = profile?.full_name || user?.email?.split("@")[0] || "Người dùng";
@@ -239,13 +244,14 @@ export function Sidebar() {
 
           {!isCollapsed && (
             <div className="flex items-center gap-0.5 shrink-0">
+              <LanguageToggle variant="compact" className="h-7 min-w-7 px-1" />
               <ThemeToggle variant="icon" />
               <NotificationCenter compact />
               <button
                 type="button"
                 onClick={handleToggleCollapsed}
-                aria-label="Thu gọn thanh điều hướng"
-                title="Thu gọn thanh điều hướng (Ctrl+B)"
+                aria-label={t.nav.collapseSidebar}
+                title={t.nav.collapseSidebar}
                 className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-border/60 bg-background/60 text-muted-foreground hover:text-foreground hover:bg-accent/70 transition-colors"
               >
                 <PanelLeftClose className="h-3.5 w-3.5" />
@@ -260,12 +266,13 @@ export function Sidebar() {
             <button
               type="button"
               onClick={handleToggleCollapsed}
-              aria-label="Mở rộng thanh điều hướng"
-              title="Mở rộng thanh điều hướng (Ctrl+B)"
+              aria-label={t.nav.expandSidebar}
+              title={t.nav.expandSidebar}
               className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border/60 bg-background/60 text-muted-foreground hover:text-foreground hover:bg-accent/70 transition-colors"
             >
               <PanelLeftOpen className="h-4 w-4" />
             </button>
+            <LanguageToggle variant="compact" />
             <ThemeToggle variant="icon" />
             <NotificationCenter compact />
           </div>
@@ -285,7 +292,7 @@ export function Sidebar() {
           >
             <span className="flex items-center gap-2 min-w-0">
               <Search className="h-3.5 w-3.5 shrink-0" />
-              {!isCollapsed && <span className="truncate">Tìm kiếm nhanh...</span>}
+              {!isCollapsed && <span className="truncate">{t.nav.quickSearch}</span>}
             </span>
             {!isCollapsed && (
               <kbd className="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded bg-background border border-border/80 text-muted-foreground">
@@ -297,8 +304,8 @@ export function Sidebar() {
           <button
             type="button"
             onClick={() => window.dispatchEvent(new CustomEvent(QUICK_CAPTURE_OPEN_EVENT))}
-            aria-label="Tạo nhanh (Quick Capture)"
-            title="Tạo nhanh Nhiệm vụ / Lịch / Ghi chú / Chi tiêu (Alt+N)"
+            aria-label={t.nav.quickCreate}
+            title={t.nav.quickCreateTitle}
             className={cn(
               "inline-flex items-center justify-center rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs transition-colors shrink-0",
               isCollapsed ? "w-full p-2" : "h-8 w-8"
@@ -311,7 +318,7 @@ export function Sidebar() {
         {/* Grouped Navigation Items */}
         <nav className={cn("py-1.5 space-y-2.5 overflow-y-auto flex-1 min-h-0", isCollapsed ? "px-2" : "px-3")}>
           {navigationGroups.map((group) => (
-            <div key={group.label} className="space-y-0.5">
+            <div key={group.key} className="space-y-0.5">
               {!isCollapsed && (
                 <p className="px-2.5 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/75">
                   {group.label}
@@ -368,7 +375,7 @@ export function Sidebar() {
             className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg border border-primary/30 bg-primary/10 text-primary hover:bg-primary/15 text-[11px] font-semibold transition-colors"
           >
             <Download className="h-3.5 w-3.5 shrink-0" />
-            <span>Tải ứng dụng</span>
+            <span>{t.nav.downloadApp}</span>
           </button>
         )}
 
@@ -404,20 +411,22 @@ export function Sidebar() {
                 {isUnlocked ? (
                   <>
                     <Unlock className="h-3 w-3 text-emerald-500 shrink-0" />
-                    <span className="text-emerald-600 dark:text-emerald-400 font-medium truncate">Đã mở</span>
+                    <span className="text-emerald-600 dark:text-emerald-400 font-medium truncate">
+                      {t.nav.unlocked}
+                    </span>
                     <button
                       type="button"
                       onClick={handleManualLock}
-                      aria-label="Khóa các mục bảo mật"
+                      aria-label={t.nav.lockSecurity}
                       className="text-[10px] text-primary hover:underline font-semibold shrink-0"
                     >
-                      (Khóa)
+                      ({t.nav.lockSecurity})
                     </button>
                   </>
                 ) : (
                   <>
                     <Lock className="h-3 w-3 text-amber-500 shrink-0" />
-                    <span className="truncate">Đã khóa</span>
+                    <span className="truncate">{t.nav.locked}</span>
                   </>
                 )}
               </div>
@@ -429,14 +438,14 @@ export function Sidebar() {
                     ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
                     : "bg-amber-500/10 text-amber-600 dark:text-amber-400"
                 )}
-                title={isOnline ? "Đang kết nối trực tuyến" : "Chế độ ngoại tuyến (Offline)"}
+                title={isOnline ? t.nav.online : t.nav.offline}
               >
                 {isOnline ? (
                   <Wifi className="h-3 w-3 shrink-0" />
                 ) : (
                   <WifiOff className="h-3 w-3 shrink-0" />
                 )}
-                <span>{isOnline ? "Trực tuyến" : "Offline"}</span>
+                <span>{isOnline ? t.nav.online : t.nav.offline}</span>
                 {pendingCount > 0 && (
                   <span className="inline-flex items-center ml-0.5">
                     <RefreshCw className="h-2.5 w-2.5 animate-spin mr-0.5" />
@@ -471,8 +480,8 @@ export function Sidebar() {
                 type="button"
                 onClick={handleLogout}
                 disabled={isLoggingOut}
-                title="Đăng xuất"
-                aria-label="Đăng xuất khỏi hệ thống"
+                title={t.nav.logout}
+                aria-label={t.nav.logout}
                 className="p-1.5 text-muted-foreground hover:text-rose-600 dark:hover:text-rose-400 rounded-md hover:bg-accent transition-colors shrink-0"
               >
                 <LogOut className="h-4 w-4" />

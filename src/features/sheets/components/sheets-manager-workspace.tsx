@@ -66,6 +66,7 @@ import {
   renderZaloReminderMessage,
 } from "../utils/sheet-parser";
 import { buildFamilyAppsScriptCode } from "../utils/apps-script-template";
+import { useI18n } from "@/lib/i18n/locale-store";
 import { buildEmptySheetsPayload } from "../demo-seed";
 import { isLocalDemoMode } from "@/lib/demo-mode";
 import {
@@ -197,6 +198,7 @@ const ALERT_SORT_PRIORITY: Record<ExpiryAlertLevel, number> = {
 };
 
 export function SheetsManagerWorkspace() {
+  const { t } = useI18n();
   const [config, setConfig] = useState<SheetConnectionConfig>(DEFAULT_CONFIG);
   const [data, setData] = useState<SheetsSyncPayload>(() => buildEmptySheetsPayload());
   const [activeTab, setActiveTab] = useState("customers");
@@ -874,7 +876,7 @@ export function SheetsManagerWorkspace() {
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight flex items-center gap-2">
               <FileSpreadsheet className="h-6 w-6 text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <span>Quản lý Family &amp; Sheet</span>
+              <span>{t.pages.sheets.title}</span>
             </h1>
             {data.mode === "apps_script_2way" ? (
               <Badge className="text-[11px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 whitespace-nowrap shrink-0">

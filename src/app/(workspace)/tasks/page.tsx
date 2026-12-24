@@ -48,6 +48,7 @@ import {
 } from "@/types/database.types";
 import { useAuthUser } from "@/features/auth";
 import { isLocalDemoMode } from "@/lib/demo-mode";
+import { useI18n } from "@/lib/i18n/locale-store";
 import {
   useLocalPersistentState,
   DEMO_STORAGE_KEYS,
@@ -302,6 +303,7 @@ function PersonalTasksContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const isDemo = isLocalDemoMode();
+  const { t } = useI18n();
 
   const [mounted, setMounted] = useState(false);
   useEffect(() => {
@@ -1471,10 +1473,10 @@ function PersonalTasksContent() {
         <div className="min-w-0 flex-1">
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight flex items-center gap-2">
             <CheckSquare className="h-6 w-6 sm:h-7 sm:w-7 text-emerald-500 shrink-0" />
-            <span className="truncate">Nhiệm vụ cá nhân</span>
+            <span className="truncate">{t.pages.tasks.title}</span>
           </h1>
           <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-            Quản lý riêng toàn bộ việc cần làm cá nhân & lặp lại — đồng bộ sang Dashboard, Lịch và Pomodoro.
+            {t.pages.tasks.subtitle}
           </p>
         </div>
 

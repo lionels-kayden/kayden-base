@@ -26,6 +26,7 @@ import {
   type DevicePlatform,
 } from "@/lib/app-downloads";
 import { usePwaInstall } from "@/hooks/use-pwa-install";
+import { useI18n } from "@/lib/i18n/locale-store";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -37,6 +38,7 @@ interface AppDownloadDialogProps {
 export function AppDownloadDialog({ open, onOpenChange }: AppDownloadDialogProps) {
   const [platform, setPlatform] = React.useState<DevicePlatform>("other");
   const { canInstall, isInstalled, promptInstall } = usePwaInstall();
+  const { t } = useI18n();
   const config = React.useMemo(() => getAppDownloadConfig(), []);
 
   React.useEffect(() => {
@@ -48,7 +50,7 @@ export function AppDownloadDialog({ open, onOpenChange }: AppDownloadDialogProps
   const handlePwaInstall = async () => {
     const ok = await promptInstall();
     if (ok) {
-      toast.success("Đã bắt đầu cài đặt Kayden Base lên thiết bị!");
+      toast.success(t.downloadDialog.quickPwaBtn);
       onOpenChange(false);
     }
   };
@@ -59,11 +61,9 @@ export function AppDownloadDialog({ open, onOpenChange }: AppDownloadDialogProps
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Download className="h-5 w-5 text-primary" />
-            <span>Tải ứng dụng Kayden Base</span>
+            <span>{t.downloadDialog.title}</span>
           </DialogTitle>
-          <DialogDescription>
-            Cài đặt trực tiếp trên từng thiết bị để mở nhanh từ màn hình chính, có bộ nhớ ngoại tuyến và trải nghiệm mượt hơn.
-          </DialogDescription>
+          <DialogDescription>{t.downloadDialog.description}</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-3 py-1">
@@ -84,16 +84,16 @@ export function AppDownloadDialog({ open, onOpenChange }: AppDownloadDialogProps
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <h4 className="text-sm font-semibold text-foreground">
-                      Windows PC (.exe)
+                      {t.downloadDialog.windowsTitle}
                     </h4>
                     {platform === "windows" && (
                       <Badge variant="default" className="text-[10px] px-1.5 py-0 h-4">
-                        Thiết bị của bạn
+                        {t.downloadDialog.yourDevice}
                       </Badge>
                     )}
                   </div>
                   <p className="text-[11px] text-muted-foreground">
-                    Bộ cài NSIS tự tạo shortcut <strong>Kayden Base</strong> ngoài màn hình Desktop & Start Menu, tích hợp SQLite ngoại tuyến.
+                    {t.downloadDialog.windowsDesc}
                   </p>
                 </div>
               </div>
@@ -107,7 +107,7 @@ export function AppDownloadDialog({ open, onOpenChange }: AppDownloadDialogProps
                   rel="noopener noreferrer"
                 >
                   <Download className="h-3.5 w-3.5" />
-                  <span>Tải bộ cài .exe (Windows)</span>
+                  <span>{t.downloadDialog.windowsBtn}</span>
                 </a>
               </Button>
               {platform === "windows" && canInstall && !isInstalled && (
@@ -119,7 +119,7 @@ export function AppDownloadDialog({ open, onOpenChange }: AppDownloadDialogProps
                   className="h-8 text-xs gap-1.5"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
-                  <span>Cài nhanh PWA</span>
+                  <span>{t.downloadDialog.quickPwaBtn}</span>
                 </Button>
               )}
             </div>
@@ -142,16 +142,16 @@ export function AppDownloadDialog({ open, onOpenChange }: AppDownloadDialogProps
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <h4 className="text-sm font-semibold text-foreground">
-                      Android (.apk)
+                      {t.downloadDialog.androidTitle}
                     </h4>
                     {platform === "android" && (
                       <Badge className="text-[10px] px-1.5 py-0 h-4 bg-emerald-600 hover:bg-emerald-600 text-white">
-                        Thiết bị của bạn
+                        {t.downloadDialog.yourDevice}
                       </Badge>
                     )}
                   </div>
                   <p className="text-[11px] text-muted-foreground">
-                    Tải file <code>Kayden-Base-Android.apk</code> → mở tệp → cho phép &quot;Cài ứng dụng không rõ nguồn gốc&quot; → Cài đặt.
+                    {t.downloadDialog.androidDesc}
                   </p>
                 </div>
               </div>
@@ -170,7 +170,7 @@ export function AppDownloadDialog({ open, onOpenChange }: AppDownloadDialogProps
                   rel="noopener noreferrer"
                 >
                   <Download className="h-3.5 w-3.5" />
-                  <span>Tải file .apk (Android)</span>
+                  <span>{t.downloadDialog.androidBtn}</span>
                 </a>
               </Button>
               {platform === "android" && canInstall && !isInstalled && (
@@ -182,7 +182,7 @@ export function AppDownloadDialog({ open, onOpenChange }: AppDownloadDialogProps
                   className="h-8 text-xs gap-1.5"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
-                  <span>Cài nhanh PWA</span>
+                  <span>{t.downloadDialog.quickPwaBtn}</span>
                 </Button>
               )}
             </div>
@@ -205,37 +205,37 @@ export function AppDownloadDialog({ open, onOpenChange }: AppDownloadDialogProps
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <h4 className="text-sm font-semibold text-foreground">
-                      iOS (TestFlight)
+                      {t.downloadDialog.iosTitle}
                     </h4>
                     {platform === "ios" && (
                       <Badge className="text-[10px] px-1.5 py-0 h-4 bg-indigo-600 hover:bg-indigo-600 text-white">
-                        Thiết bị của bạn
+                        {t.downloadDialog.yourDevice}
                       </Badge>
                     )}
                   </div>
-                  {config.iosTestFlightUrl ? (
-                    <p className="text-[11px] text-muted-foreground">
-                      Cài trực tiếp qua ứng dụng <strong>TestFlight</strong> của Apple để nhận bản cập nhật tự động.
-                    </p>
-                  ) : (
-                    <p className="text-[11px] text-muted-foreground">
-                      Pipeline TestFlight đã sẵn sàng (cần tài khoản Apple Developer để xuất link). Tạm thời bạn có thể cài ngay miễn phí qua Safari:
-                    </p>
-                  )}
+                  <p className="text-[11px] text-muted-foreground">
+                    {config.iosTestFlightUrl
+                      ? t.downloadDialog.iosReadyDesc
+                      : t.downloadDialog.iosFallbackDesc}
+                  </p>
                 </div>
               </div>
             </div>
 
             {config.iosTestFlightUrl ? (
               <div className="flex flex-wrap items-center gap-2">
-                <Button asChild size="sm" className="h-8 text-xs gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white">
+                <Button
+                  asChild
+                  size="sm"
+                  className="h-8 text-xs gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white"
+                >
                   <a
                     href={config.iosTestFlightUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                   >
                     <ExternalLink className="h-3.5 w-3.5" />
-                    <span>Mở TestFlight để cài đặt</span>
+                    <span>{t.downloadDialog.iosBtn}</span>
                   </a>
                 </Button>
               </div>
@@ -243,14 +243,10 @@ export function AppDownloadDialog({ open, onOpenChange }: AppDownloadDialogProps
               <div className="rounded-lg border border-border/70 bg-background/70 px-3 py-2 text-[11px] text-muted-foreground space-y-1">
                 <div className="flex items-center gap-1.5 font-medium text-foreground">
                   <Share className="h-3.5 w-3.5 text-indigo-500 shrink-0" />
-                  <span>Cài miễn phí ngay trên iPhone/iPad (Safari):</span>
+                  <span>{t.downloadDialog.iosSafariTitle}</span>
                 </div>
-                <p>
-                  1. Mở web bằng <strong>Safari</strong> → chạm nút <strong>Chia sẻ (Share)</strong>.
-                </p>
-                <p>
-                  2. Chọn <strong>Thêm vào Màn hình chính</strong> → <strong>Thêm</strong>.
-                </p>
+                <p>{t.downloadDialog.iosSafariStep1}</p>
+                <p>{t.downloadDialog.iosSafariStep2}</p>
               </div>
             )}
           </div>
@@ -259,7 +255,7 @@ export function AppDownloadDialog({ open, onOpenChange }: AppDownloadDialogProps
         <div className="flex items-center justify-between gap-2 pt-2 border-t text-[11px] text-muted-foreground">
           <span className="flex items-center gap-1">
             <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
-            <span>Tự động build qua GitHub Releases</span>
+            <span>{t.downloadDialog.autoReleaseNote}</span>
           </span>
           <a
             href={config.releasesPageUrl}
@@ -267,7 +263,7 @@ export function AppDownloadDialog({ open, onOpenChange }: AppDownloadDialogProps
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1 font-medium text-primary hover:underline shrink-0"
           >
-            <span>Tất cả phiên bản</span>
+            <span>{t.downloadDialog.allVersions}</span>
             <ExternalLink className="h-3 w-3" />
           </a>
         </div>

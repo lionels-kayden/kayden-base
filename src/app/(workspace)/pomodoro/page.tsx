@@ -83,6 +83,7 @@ import {
 } from "@/features/calendar/actions";
 import { getInitialCalendarSeed } from "@/features/calendar/demo-seed";
 import { useAuthUser } from "@/features/auth/hooks/use-auth-user";
+import { useI18n } from "@/lib/i18n/locale-store";
 import { WORKSPACE_DATA_CHANGED_EVENT } from "@/components/layout/workspace-events";
 import {
   useLocalPersistentState,
@@ -209,6 +210,7 @@ function PomodoroStudioContent() {
 
   const { user } = useAuthUser();
   const isDemo = isLocalDemoMode();
+  const { t } = useI18n();
 
   const [settings, setSettings] = useLocalPersistentState<FocusSettings>(
     DEMO_STORAGE_KEYS.POMODORO_SETTINGS,
@@ -1219,18 +1221,18 @@ function PomodoroStudioContent() {
         <div>
           <div className="flex items-center gap-2.5">
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
-              Focus Studio
+              {t.pages.pomodoro.title}
             </h1>
             <Badge
               variant="outline"
               className="gap-1 border-rose-500/40 text-rose-500 font-semibold text-xs py-0.5"
             >
               <Flame className="h-3 w-3 fill-rose-500 text-rose-500" />
-              Focus Engine
+              {t.pages.pomodoro.badge}
             </Badge>
           </div>
           <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-            Không gian làm việc tập trung sâu, âm thanh chạy xuyên trang và phân tích năng suất.
+            {t.pages.pomodoro.subtitle}
           </p>
         </div>
 

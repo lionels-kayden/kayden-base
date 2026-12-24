@@ -12,6 +12,7 @@ import {
   setWorkspaceCache,
 } from "@/lib/cache/workspace-cache";
 import { isLocalDemoMode } from "@/lib/demo-mode";
+import { useI18n } from "@/lib/i18n/locale-store";
 import { fetchRustBootstrapWithFallback } from "@/lib/rust-api/client";
 import { useAuthUser } from "@/features/auth/hooks/use-auth-user";
 import { enqueueOfflineMutation } from "@/lib/offline/sync-engine";
@@ -40,6 +41,7 @@ import { toast } from "sonner";
 export default function DailyHabitsPage() {
   const isDemo = isLocalDemoMode();
   const { user } = useAuthUser();
+  const { t } = useI18n();
 
   // Habits State: persistent localStorage in demo mode, pure React state in production
   const [demoHabits, setDemoHabits] = useLocalPersistentState<HabitWithLogs[]>(
@@ -548,9 +550,11 @@ export default function DailyHabitsPage() {
             <Flame className="h-5 w-5" />
           </div>
           <div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Daily Habits</h1>
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
+              {t.pages.habits.title}
+            </h1>
             <p className="text-muted-foreground mt-0.5 text-sm">
-              Nuôi dưỡng chuỗi thói quen kỷ luật (Streak) và theo dõi biểu đồ kiên trì mỗi ngày.
+              {t.pages.habits.subtitle}
             </p>
           </div>
         </div>
@@ -563,7 +567,7 @@ export default function DailyHabitsPage() {
           className="gap-1.5 justify-center shadow-sm bg-blue-600 hover:bg-blue-700 text-white self-start sm:self-auto"
         >
           <Plus className="h-4 w-4" />
-          <span>Thói quen mới</span>
+          <span>{t.pages.habits.createBtn}</span>
         </Button>
       </div>
 

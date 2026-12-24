@@ -9,6 +9,7 @@ import {
   isWorkspaceBlankMode,
 } from "@/lib/offline/local-persistence";
 import { isLocalDemoMode } from "@/lib/demo-mode";
+import { useI18n } from "@/lib/i18n/locale-store";
 import {
   getWorkspaceCache,
   readWorkspaceDiskCache,
@@ -44,6 +45,7 @@ import { differenceInCalendarDays, isValid, parseISO } from "date-fns";
 function NetworkCrmPageContent() {
   const isDemo = isLocalDemoMode();
   const { user } = useAuthUser();
+  const { t } = useI18n();
   const router = useRouter();
   const searchParams = useSearchParams();
   const urlContactId = searchParams.get("contactId");
@@ -544,9 +546,11 @@ function NetworkCrmPageContent() {
             <Users className="h-5 w-5" />
           </div>
           <div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Network & CRM</h1>
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
+              {t.pages.network.title}
+            </h1>
             <p className="text-muted-foreground mt-0.5 text-sm">
-              Quản lý mạng lưới đối tác chiến lược, nhịp chăm sóc định kỳ và nhật ký tương tác.
+              {t.pages.network.subtitle}
             </p>
           </div>
         </div>
@@ -556,7 +560,7 @@ function NetworkCrmPageContent() {
           className="gap-1.5 justify-center shadow-sm bg-blue-600 hover:bg-blue-700 text-white self-start sm:self-auto"
         >
           <Plus className="h-4 w-4" />
-          <span>Thêm liên hệ mới</span>
+          <span>{t.pages.network.createBtn}</span>
         </Button>
       </div>
 

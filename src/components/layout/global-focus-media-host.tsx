@@ -27,6 +27,7 @@ import {
   formatAudioDuration,
   getUploadedAudioBlob,
 } from "@/features/pomodoro/lib/local-audio-library";
+import { useI18n } from "@/lib/i18n/locale-store";
 import { cn } from "@/lib/utils";
 
 function mapYouTubeErrorCode(code: unknown): string | null {
@@ -94,6 +95,7 @@ function saveDockPosition(pos: DockPosition | null): void {
  */
 export function GlobalFocusMediaHost() {
   const pathname = usePathname();
+  const { t } = useI18n();
   const activeTrack = useFocusMediaStore((s) => s.activeTrack);
   const isPaused = useFocusMediaStore((s) => s.isPaused);
   const volume = useFocusMediaStore((s) => s.volume);
@@ -542,13 +544,15 @@ export function GlobalFocusMediaHost() {
         : "text-indigo-500";
 
   const externalLabel =
-    activeTrack.source === "youtube" ? "Mở trên YouTube" : "Mở trên SoundCloud";
+    activeTrack.source === "youtube"
+      ? t.media.openOnYouTube
+      : t.media.openOnSoundCloud;
 
   return (
     <div
       ref={containerRef}
       role="region"
-      aria-label="Trình phát nhạc tập trung xuyên trang"
+      aria-label={t.media.regionLabel}
       style={
         !hideDockChrome && dockPos
           ? { left: dockPos.x, top: dockPos.y, right: "auto", bottom: "auto" }
@@ -598,7 +602,7 @@ export function GlobalFocusMediaHost() {
         <div
           onPointerDown={handleDragStart}
           onDoubleClick={handleResetDockPosition}
-          title="Kéo để di chuyển (Nhấp đúp để đặt lại vị trí)"
+          title={t.media.dragHint}
           className="flex items-center justify-between gap-1.5 pl-1.5 pr-2.5 py-2 bg-card/95 text-xs cursor-grab active:cursor-grabbing touch-none"
         >
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
@@ -613,8 +617,8 @@ export function GlobalFocusMediaHost() {
                 type="button"
                 onClick={playPrevTrack}
                 className="p-1 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shrink-0"
-                title="Bài trước"
-                aria-label="Bài trước"
+                title={t.media.prevTrack}
+                aria-label={t.media.prevTrack}
               >
                 <SkipBack className="h-3.5 w-3.5" />
               </button>
@@ -642,8 +646,8 @@ export function GlobalFocusMediaHost() {
                 type="button"
                 onClick={playNextTrack}
                 className="p-1 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shrink-0"
-                title="Bài tiếp theo"
-                aria-label="Bài tiếp theo"
+                title={t.media.nextTrack}
+                aria-label={t.media.nextTrack}
               >
                 <SkipForward className="h-3.5 w-3.5" />
               </button>
@@ -716,8 +720,8 @@ export function GlobalFocusMediaHost() {
                 type="button"
                 onClick={() => setIsExpanded(!isExpanded)}
                 className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-                title={isExpanded ? "Thu nhỏ (chỉ nghe nhạc)" : "Mở khung phát"}
-                aria-label={isExpanded ? "Thu nhỏ trình phát" : "Mở rộng trình phát"}
+                title={isExpanded ? t.media.hideFrame : t.media.showFrame}
+                aria-label={isExpanded ? t.media.hideFrame : t.media.showFrame}
               >
                 {isExpanded ? (
                   <Minimize2 className="h-3.5 w-3.5" />
@@ -730,8 +734,8 @@ export function GlobalFocusMediaHost() {
               type="button"
               onClick={stopTrack}
               className="p-1 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
-              title="Dừng hẳn và đóng trình phát"
-              aria-label="Dừng nhạc tập trung"
+              title={t.media.stopTrack}
+              aria-label={t.media.stopTrack}
             >
               <X className="h-3.5 w-3.5" />
             </button>

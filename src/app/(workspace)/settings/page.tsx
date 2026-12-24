@@ -35,6 +35,8 @@ import { getHabitsAction } from "@/features/habits/actions";
 import { getProjectsAction } from "@/features/boards/actions";
 import { PinSetupDialog } from "@/features/auth/components/pin-setup-dialog";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
+import { LanguageToggle } from "@/components/layout/language-toggle";
+import { useI18n } from "@/lib/i18n/locale-store";
 import { usePwaInstall } from "@/hooks/use-pwa-install";
 import { AppDownloadDialog } from "@/components/layout/app-download-dialog";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -183,6 +185,7 @@ interface GoogleStatus {
 export default function SettingsPage() {
   const { user, profile, loading: isUserLoading, refreshProfile } = useAuthUser();
   const { canInstall, isInstalled, isIOS, isDesktopApp, promptInstall } = usePwaInstall();
+  const { t } = useI18n();
   const [downloadDialogOpen, setDownloadDialogOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
 
@@ -1098,10 +1101,8 @@ export default function SettingsPage() {
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">Settings</h1>
-        <p className="text-muted-foreground mt-1">
-          Quản lý tài khoản, mã hóa khóa AI (BYOK), kết nối Google Workspace và bảo mật 2 lớp.
-        </p>
+        <h1 className="text-3xl font-bold tracking-tight">{t.pages.settings.title}</h1>
+        <p className="text-muted-foreground mt-1">{t.pages.settings.subtitle}</p>
       </div>
 
       <Tabs value={activeTab} onValueChange={handleSettingsTabChange} className="space-y-6">
@@ -1271,7 +1272,17 @@ export default function SettingsPage() {
 
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <p className="text-sm font-medium">Chế độ hiển thị (Theme)</p>
+                <p className="text-sm font-medium">{t.pages.settings.languageRowTitle}</p>
+                <p className="text-xs text-muted-foreground">
+                  {t.pages.settings.languageRowDesc}
+                </p>
+              </div>
+              <LanguageToggle variant="segmented" />
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-border/60">
+              <div>
+                <p className="text-sm font-medium">Chế độ hiển thị</p>
                 <p className="text-xs text-muted-foreground">
                   Hỗ trợ Sáng, Tối hoặc tự động đồng bộ theo Windows / iOS / Android.
                 </p>
@@ -1282,7 +1293,7 @@ export default function SettingsPage() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-border/60">
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <p className="text-sm font-medium">Cài đặt App Độc lập (PWA / Windows)</p>
+                  <p className="text-sm font-medium">{t.pages.settings.installRowTitle}</p>
                   {isDesktopApp && (
                     <Badge
                       variant="outline"
@@ -1315,7 +1326,7 @@ export default function SettingsPage() {
                     }}
                   >
                     <Download className="h-3.5 w-3.5" />
-                    <span>Cài nhanh PWA</span>
+                    <span>{t.pages.settings.quickPwaBtn}</span>
                   </Button>
                 )}
                 {!isDesktopApp && (
@@ -1326,7 +1337,7 @@ export default function SettingsPage() {
                     onClick={() => setDownloadDialogOpen(true)}
                   >
                     <Download className="h-3.5 w-3.5" />
-                    <span>Tải bản PC / APK / TestFlight</span>
+                    <span>{t.pages.settings.installBtn}</span>
                   </Button>
                 )}
               </div>

@@ -52,6 +52,7 @@ import {
   parseSoundCloudUrl,
   parseYouTubeUrl,
 } from "../lib/media-url-parser";
+import { useI18n } from "@/lib/i18n/locale-store";
 import { toast } from "@/components/ui/sonner";
 import { cn } from "@/lib/utils";
 
@@ -78,6 +79,7 @@ export function AmbientSoundMixer({
   autoPauseOnBreak = false,
   onToggleAutoPauseOnBreak,
 }: AmbientSoundMixerProps) {
+  const { t } = useI18n();
   const {
     isPlaying,
     isMuted: synthMuted,
@@ -284,10 +286,10 @@ export function AmbientSoundMixer({
         <div className="flex items-center gap-2 min-w-0">
           <Volume2 className="h-4 w-4 text-primary shrink-0" />
           <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground truncate">
-            Âm thanh Focus
+            {t.media.sectionTitle}
           </h3>
           <span className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded-full border text-[10px] font-medium text-emerald-600 dark:text-emerald-400 border-emerald-500/30 bg-emerald-500/10 shrink-0">
-            Chạy xuyên trang
+            {t.media.crossTabBadge}
           </span>
         </div>
 
@@ -297,8 +299,8 @@ export function AmbientSoundMixer({
             size="sm"
             onClick={toggleSynthMute}
             className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
-            title={synthMuted ? "Bật tiếng Synth" : "Tắt tiếng Synth"}
-            aria-label={synthMuted ? "Bật tiếng Synth" : "Tắt tiếng Synth"}
+            title={synthMuted ? t.media.unmuteSynth : t.media.muteSynth}
+            aria-label={synthMuted ? t.media.unmuteSynth : t.media.muteSynth}
           >
             {synthMuted ? (
               <VolumeX className="h-3.5 w-3.5 text-destructive" />
@@ -316,12 +318,12 @@ export function AmbientSoundMixer({
             {isPlaying ? (
               <>
                 <Pause className="h-3 w-3" />
-                <span>Dừng Synth</span>
+                <span>{t.media.stopSynth}</span>
               </>
             ) : (
               <>
                 <Play className="h-3 w-3" />
-                <span>Bật Synth</span>
+                <span>{t.media.startSynth}</span>
               </>
             )}
           </Button>
@@ -340,7 +342,7 @@ export function AmbientSoundMixer({
               : "text-muted-foreground hover:text-foreground"
           )}
         >
-          <span className="truncate">🎛️ Synth</span>
+          <span className="truncate">🎛️ {t.media.tabs.synth}</span>
           {isPlaying && <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />}
         </button>
 
@@ -354,7 +356,7 @@ export function AmbientSoundMixer({
               : "text-muted-foreground hover:text-foreground"
           )}
         >
-          <span className="truncate">▶️ YouTube</span>
+          <span className="truncate">▶️ {t.media.tabs.youtube}</span>
           {activeTrack?.source === "youtube" && (
             <span className="h-1.5 w-1.5 rounded-full bg-rose-500 animate-pulse shrink-0" />
           )}
@@ -370,7 +372,7 @@ export function AmbientSoundMixer({
               : "text-muted-foreground hover:text-foreground"
           )}
         >
-          <span className="truncate">☁️ SoundCloud</span>
+          <span className="truncate">☁️ {t.media.tabs.soundcloud}</span>
           {activeTrack?.source === "soundcloud" && (
             <span className="h-1.5 w-1.5 rounded-full bg-orange-500 animate-pulse shrink-0" />
           )}
@@ -386,7 +388,7 @@ export function AmbientSoundMixer({
               : "text-muted-foreground hover:text-foreground"
           )}
         >
-          <span className="truncate">📁 Nhạc máy</span>
+          <span className="truncate">📁 {t.media.tabs.uploads}</span>
           {activeTrack?.source === "upload" ? (
             <span className="h-1.5 w-1.5 rounded-full bg-indigo-500 animate-pulse shrink-0" />
           ) : uploadedTracks.length > 0 ? (
@@ -453,15 +455,13 @@ export function AmbientSoundMixer({
 
       {/* TAB 2: YOUTUBE */}
       <div className={cn("space-y-3", activeTab !== "youtube" && "hidden")}>
-        <p className="text-[11px] text-muted-foreground">
-          Nhạc YouTube phát xuyên trang khi đổi tab — hết bài sẽ tự chuyển sang kênh kế tiếp trong danh sách đã lưu.
-        </p>
+        <p className="text-[11px] text-muted-foreground">{t.media.ytHint}</p>
 
         <form onSubmit={handlePlayYouTube} className="flex items-center gap-1.5">
           <Input
             value={ytInputUrl}
             onChange={(e) => setYtInputUrl(e.target.value)}
-            placeholder="Dán link YouTube (watch, youtu.be, shorts, playlist)..."
+            placeholder={t.media.ytPlaceholder}
             spellCheck={false}
             className="h-8 text-xs bg-background flex-1"
           />
@@ -471,20 +471,20 @@ export function AmbientSoundMixer({
             className="h-8 text-xs px-3 gap-1.5 shrink-0 bg-rose-600 hover:bg-rose-700 text-white"
           >
             <Play className="h-3 w-3 fill-white" />
-            <span>Phát</span>
+            <span>{t.media.playBtn}</span>
           </Button>
         </form>
 
         <div className="space-y-1.5">
           <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-            <span className="font-medium">Kênh YouTube yêu thích:</span>
+            <span className="font-medium">{t.media.ytFavorites}</span>
             <button
               type="button"
               onClick={() => setIsAddingYtCustom((prev) => !prev)}
               className="text-primary hover:underline font-semibold flex items-center gap-0.5"
             >
               <Plus className="h-3 w-3" />
-              <span>Lưu link hiện tại</span>
+              <span>{t.media.saveCurrentLink}</span>
             </button>
           </div>
 
@@ -493,11 +493,11 @@ export function AmbientSoundMixer({
               <Input
                 value={ytCustomTitle}
                 onChange={(e) => setYtCustomTitle(e.target.value)}
-                placeholder="Tên kênh (VD: Nhạc Baroque đọc sách)..."
+                placeholder={t.media.ytInputLabel}
                 className="h-7 text-xs flex-1"
               />
               <Button type="button" size="sm" onClick={handleSaveYtPreset} className="h-7 text-[11px] px-2.5">
-                Lưu
+                {t.media.saveBtn}
               </Button>
             </div>
           )}
@@ -550,15 +550,13 @@ export function AmbientSoundMixer({
 
       {/* TAB 3: SOUNDCLOUD */}
       <div className={cn("space-y-3", activeTab !== "soundcloud" && "hidden")}>
-        <p className="text-[11px] text-muted-foreground">
-          Dán link bài hát hoặc playlist (sets) từ SoundCloud — phát xuyên trang &amp; tự chuyển sang bài kế tiếp trong danh sách.
-        </p>
+        <p className="text-[11px] text-muted-foreground">{t.media.scHint}</p>
 
         <form onSubmit={handlePlaySoundCloud} className="flex items-center gap-1.5">
           <Input
             value={scInputUrl}
             onChange={(e) => setScInputUrl(e.target.value)}
-            placeholder="https://soundcloud.com/artist/track hoặc .../sets/playlist..."
+            placeholder={t.media.scPlaceholder}
             spellCheck={false}
             className="h-8 text-xs bg-background flex-1"
           />
@@ -568,20 +566,20 @@ export function AmbientSoundMixer({
             className="h-8 text-xs px-3 gap-1.5 shrink-0 bg-orange-500 hover:bg-orange-600 text-white"
           >
             <Play className="h-3 w-3 fill-white" />
-            <span>Phát</span>
+            <span>{t.media.playBtn}</span>
           </Button>
         </form>
 
         <div className="space-y-1.5">
           <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-            <span className="font-medium">Danh sách SoundCloud đã lưu:</span>
+            <span className="font-medium">{t.media.scFavorites}</span>
             <button
               type="button"
               onClick={() => setIsAddingScCustom((prev) => !prev)}
               className="text-primary hover:underline font-semibold flex items-center gap-0.5"
             >
               <Plus className="h-3 w-3" />
-              <span>Lưu link hiện tại</span>
+              <span>{t.media.saveCurrentLink}</span>
             </button>
           </div>
 
@@ -594,7 +592,7 @@ export function AmbientSoundMixer({
                 className="h-7 text-xs flex-1"
               />
               <Button type="button" size="sm" onClick={handleSaveScPreset} className="h-7 text-[11px] px-2.5">
-                Lưu
+                {t.media.saveBtn}
               </Button>
             </div>
           )}
@@ -641,9 +639,7 @@ export function AmbientSoundMixer({
               })}
             </div>
           ) : (
-            <p className="text-[11px] text-muted-foreground/80 italic">
-              Chưa lưu link nào. Dán link SoundCloud phía trên rồi bấm “Lưu link hiện tại”.
-            </p>
+            <p className="text-[11px] text-muted-foreground/80 italic">{t.media.scEmpty}</p>
           )}
         </div>
       </div>
@@ -687,10 +683,10 @@ export function AmbientSoundMixer({
               </div>
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-foreground truncate">
-                  Tải nhạc từ máy (MP3, WAV, M4A, OGG, FLAC)
+                  {t.media.uploadTitle}
                 </p>
                 <p className="text-[10px] text-muted-foreground">
-                  Tối đa 50 MB/tệp • Lưu ngoại tuyến trên trình duyệt, phát cả khi mất mạng
+                  {t.media.uploadSubtitle}
                 </p>
               </div>
             </div>
@@ -702,7 +698,7 @@ export function AmbientSoundMixer({
               onClick={() => fileInputRef.current?.click()}
               className="h-7 text-[11px] px-2.5 shrink-0"
             >
-              {isUploading ? "Đang lưu..." : "Chọn tệp nhạc"}
+              {isUploading ? t.media.saving : t.media.chooseFiles}
             </Button>
           </div>
         </div>
@@ -710,7 +706,9 @@ export function AmbientSoundMixer({
         <div className="flex items-center justify-between text-[11px] text-muted-foreground">
           <span className="font-medium flex items-center gap-1">
             <HardDrive className="h-3.5 w-3.5" />
-            <span>Kho nhạc trên máy ({uploadedTracks.length} bài)</span>
+            <span>
+              {t.media.libraryTitle} ({uploadedTracks.length})
+            </span>
           </span>
           <span className="font-mono text-[10px]">{formatFileSize(totalUploadBytes)}</span>
         </div>
@@ -784,7 +782,7 @@ export function AmbientSoundMixer({
           </div>
         ) : (
           <p className="text-[11px] text-muted-foreground/80 italic text-center py-2">
-            Chưa có bài nhạc nào. Kéo thả hoặc bấm “Chọn tệp nhạc” để thêm nhạc riêng của bạn.
+            {t.media.libraryEmpty}
           </p>
         )}
       </div>
@@ -796,11 +794,11 @@ export function AmbientSoundMixer({
             htmlFor="focus-audio-auto-pause-break"
             className="text-[11px] text-muted-foreground cursor-pointer select-none"
           >
-            Tự tạm dừng nhạc nền (Synth & Media) khi sang giờ nghỉ
+            {t.media.autoPauseBreak}
           </label>
           <Switch
             id="focus-audio-auto-pause-break"
-            aria-label="Tự tạm dừng nhạc nền khi sang giờ nghỉ"
+            aria-label={t.media.autoPauseBreak}
             checked={autoPauseOnBreak}
             onCheckedChange={onToggleAutoPauseOnBreak}
           />
@@ -957,17 +955,17 @@ export function AmbientSoundMixer({
                   type="button"
                   onClick={() => setIsExpanded(!isExpanded)}
                   className="inline-flex items-center gap-1 px-2 py-1 rounded-md border bg-background hover:bg-muted text-[10px] font-medium text-muted-foreground hover:text-foreground transition-colors"
-                  title={isExpanded ? "Ẩn khung phát" : "Hiện khung phát"}
+                  title={isExpanded ? t.media.hideFrame : t.media.showFrame}
                 >
                   {isExpanded ? (
                     <>
                       <EyeOff className="h-3 w-3" />
-                      <span>Ẩn khung</span>
+                      <span>{t.media.hideFrame}</span>
                     </>
                   ) : (
                     <>
                       <Eye className="h-3 w-3" />
-                      <span>Hiện khung</span>
+                      <span>{t.media.showFrame}</span>
                     </>
                   )}
                 </button>
