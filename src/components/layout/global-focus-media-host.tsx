@@ -18,6 +18,7 @@ import {
   Cloud,
   HardDrive,
   AlertTriangle,
+  GripVertical,
 } from "lucide-react";
 import { useFocusMediaStore } from "@/features/pomodoro/store/use-focus-media-store";
 import { usePomodoroStore } from "@/features/pomodoro/store/use-pomodoro-store";
@@ -44,6 +45,46 @@ function mapYouTubeErrorCode(code: unknown): string | null {
     return `Trình phát YouTube gặp lỗi tải video (Mã ${num}).`;
   }
   return `Không thể phát video YouTube này (Mã lỗi ${num}).`;
+}
+
+const DOCK_POS_STORAGE_KEY = "workspace_os_focus_media_dock_pos_v1";
+
+interface DockPosition {
+  x: number;
+  y: number;
+}
+
+function loadDockPosition(): DockPosition | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(DOCK_POS_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<DockPosition>;
+    if (
+      typeof parsed.x === "number" &&
+      Number.isFinite(parsed.x) &&
+      typeof parsed.y === "number" &&
+      Number.isFinite(parsed.y)
+    ) {
+      return { x: parsed.x, y: parsed.y };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function saveDockPosition(pos: DockPosition | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (pos) {
+      window.localStorage.setItem(DOCK_POS_STORAGE_KEY, JSON.stringify(pos));
+    } else {
+      window.localStorage.removeItem(DOCK_POS_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
 }
 
 /**
@@ -89,6 +130,7 @@ export function GlobalFocusMediaHost() {
   const autoPauseOnBreak = usePomodoroStore((s) => s.studioPrefs.autoPauseAmbientOnBreak);
   const ambientPlaying = useAmbientAudioStore((s) => s.isPlaying);
 
+  const containerRef = React.useRef<HTMLDivElement | null>(null);
   const iframeRef = React.useRef<HTMLIFrameElement | null>(null);
   const audioRef = React.useRef<HTMLAudioElement | null>(null);
   const objectUrlRef = React.useRef<string | null>(null);
@@ -96,6 +138,97 @@ export function GlobalFocusMediaHost() {
   const mutedRef = React.useRef(isMuted);
   volumeRef.current = volume;
   mutedRef.current = isMuted;
+
+  const [dockPos, setDockPos] = React.useState<DockPosition | null>(null);
+  const dockPosRef = React.useRef<DockPosition | null>(null);
+  dockPosRef.current = dockPos;
+  const [isDragging, setIsDragging] = React.useState(false);
+
+  const clampDockPosition = React.useCallback((x: number, y: number): DockPosition => {
+    const rect = containerRef.current?.getBoundingClientRect();
+    const width = rect?.width && rect.width > 40 ? rect.width : 340;
+    const height = rect?.height && rect.height > 40 ? rect.height : 64;
+    const maxX = Math.max(8, window.innerWidth - width - 8);
+    const maxY = Math.max(8, window.innerHeight - height - 8);
+    return {
+      x: Math.round(Math.min(Math.max(8, x), maxX)),
+      y: Math.round(Math.min(Math.max(8, y), maxY)),
+    };
+  }, []);
+
+  React.useEffect(() => {
+    const saved = loadDockPosition();
+    if (saved) {
+      setDockPos(saved);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    const reclamp = () => {
+      const current = dockPosRef.current;
+      if (!current) return;
+      const clamped = clampDockPosition(current.x, current.y);
+      if (clamped.x !== current.x || clamped.y !== current.y) {
+        setDockPos(clamped);
+        saveDockPosition(clamped);
+      }
+    };
+    const timer = window.setTimeout(reclamp, 120);
+    window.addEventListener("resize", reclamp);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("resize", reclamp);
+    };
+  }, [isExpanded, pathname, activeTrack?.id, clampDockPosition]);
+
+  const handleDragStart = React.useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.button !== 0 && e.pointerType === "mouse") return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("button, a, input")) return;
+
+      const el = containerRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const originX = rect.left;
+      const originY = rect.top;
+
+      e.preventDefault();
+      setIsDragging(true);
+
+      const handleMove = (moveEvt: PointerEvent) => {
+        const next = clampDockPosition(
+          originX + (moveEvt.clientX - startX),
+          originY + (moveEvt.clientY - startY)
+        );
+        dockPosRef.current = next;
+        setDockPos(next);
+      };
+
+      const handleEnd = () => {
+        window.removeEventListener("pointermove", handleMove);
+        window.removeEventListener("pointerup", handleEnd);
+        window.removeEventListener("pointercancel", handleEnd);
+        setIsDragging(false);
+        if (dockPosRef.current) {
+          saveDockPosition(dockPosRef.current);
+        }
+      };
+
+      window.addEventListener("pointermove", handleMove);
+      window.addEventListener("pointerup", handleEnd);
+      window.addEventListener("pointercancel", handleEnd);
+    },
+    [clampDockPosition]
+  );
+
+  const handleResetDockPosition = React.useCallback(() => {
+    setDockPos(null);
+    dockPosRef.current = null;
+    saveDockPosition(null);
+  }, []);
 
   const autoPausedForBreakRef = React.useRef(false);
   const prevTimerModeRef = React.useRef(timerMode);
@@ -413,16 +546,28 @@ export function GlobalFocusMediaHost() {
 
   return (
     <div
+      ref={containerRef}
       role="region"
       aria-label="Trình phát nhạc tập trung xuyên trang"
+      style={
+        !hideDockChrome && dockPos
+          ? { left: dockPos.x, top: dockPos.y, right: "auto", bottom: "auto" }
+          : undefined
+      }
       className={cn(
         hideDockChrome
           ? "fixed bottom-0 left-0 w-0 h-0 overflow-hidden opacity-0 pointer-events-none"
           : cn(
-              "fixed left-3 right-[4.5rem] md:absolute md:left-6 md:right-auto md:bottom-6 md:w-[340px] z-40 rounded-xl border border-border/80 bg-card/95 backdrop-blur-xl shadow-2xl overflow-hidden transition-all",
-              isMobilePillPresent
-                ? "bottom-[calc(8.6rem+env(safe-area-inset-bottom))]"
-                : "bottom-[calc(4.75rem+env(safe-area-inset-bottom))]"
+              "z-40 rounded-xl border border-border/80 bg-card/95 backdrop-blur-xl shadow-2xl overflow-hidden",
+              isDragging ? "select-none ring-2 ring-primary/40" : "transition-[box-shadow,border-color] duration-150",
+              dockPos
+                ? "fixed w-[calc(100vw-24px)] max-w-[340px] sm:w-[340px]"
+                : cn(
+                    "fixed left-3 right-[4.5rem] md:absolute md:left-6 md:right-auto md:bottom-6 md:w-[340px]",
+                    isMobilePillPresent
+                      ? "bottom-[calc(8.6rem+env(safe-area-inset-bottom))]"
+                      : "bottom-[calc(4.75rem+env(safe-area-inset-bottom))]"
+                  )
             )
       )}
     >
@@ -448,10 +593,21 @@ export function GlobalFocusMediaHost() {
         }}
       />
 
-      {/* Compact Control Header */}
+      {/* Compact Control Header (drag handle) */}
       {!hideDockChrome && (
-        <div className="flex items-center justify-between gap-2 px-3 py-2 bg-card/95 text-xs">
-          <div className="flex items-center gap-2 min-w-0 flex-1">
+        <div
+          onPointerDown={handleDragStart}
+          onDoubleClick={handleResetDockPosition}
+          title="Kéo để di chuyển (Nhấp đúp để đặt lại vị trí)"
+          className="flex items-center justify-between gap-1.5 pl-1.5 pr-2.5 py-2 bg-card/95 text-xs cursor-grab active:cursor-grabbing touch-none"
+        >
+          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+            <span
+              aria-hidden="true"
+              className="text-muted-foreground/70 hover:text-foreground shrink-0 flex items-center"
+            >
+              <GripVertical className="h-4 w-4" />
+            </span>
             {canSkipTracks && (
               <button
                 type="button"
@@ -611,6 +767,7 @@ export function GlobalFocusMediaHost() {
         <div
           className={cn(
             "bg-black transition-all duration-200 overflow-hidden",
+            isDragging && "pointer-events-none",
             isExpanded && !hideDockChrome
               ? activeTrack.source === "youtube"
                 ? "w-full aspect-video border-t"
