@@ -32,7 +32,7 @@ permissions:
 
 jobs:
   build-windows-exe:
-    name: Build Windows Setup (.exe)
+    name: Build Windows Pure-Rust Native (.exe)
     if: github.event_name == 'push' || inputs.build_windows == true
     runs-on: windows-latest
     timeout-minutes: 35
@@ -47,40 +47,38 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: |
-            src-tauri -> target
             rust -> target
 
-      - name: Install Tauri CLI v2
+      - name: Build Pure-Rust Native Desktop (.exe)
         shell: pwsh
+        working-directory: rust
         run: |
-          if (-not (Get-Command cargo-tauri -ErrorAction SilentlyContinue)) {
-            cargo install tauri-cli --version "^2" --locked
-          }
+          cargo build --release -p kayden-desktop
 
-      - name: Build Windows NSIS Installer (.exe)
-        shell: pwsh
-        env:
-          WORKSPACE_DESKTOP_URL: "https://kayden-base.vercel.app"
-        working-directory: src-tauri
-        run: |
-          cargo tauri build --bundles nsis
-
-      - name: Package Windows installer with canonical filename
+      - name: Package Portable .exe & NSIS Installer
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          $exe = Get-ChildItem -Path "src-tauri/target/release/bundle/nsis" -Filter "*-setup.exe" | Select-Object -First 1
-          if (-not $exe) {
+          Copy-Item "rust/target/release/kayden-desktop.exe" -Destination "dist/Kayden-Base-Portable.exe" -Force
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
+            choco install nsis -y --no-progress
+          }
+          $makensis = (Get-Command makensis -ErrorAction SilentlyContinue)?.Source
+          if (-not $makensis) {
+            $makensis = "C:\Program Files (x86)\NSIS\makensis.exe"
+          }
+          & $makensis "rust\crates\kayden-desktop\installer\kayden-base.nsi"
+          if (-not (Test-Path "dist/Kayden-Base-Windows-Setup.exe")) {
             throw "Khong tim thay file NSIS setup.exe sau khi build!"
           }
-          Copy-Item $exe.FullName -Destination "dist/Kayden-Base-Windows-Setup.exe" -Force
-          Write-Host "Packaged: $($exe.Name) -> dist/Kayden-Base-Windows-Setup.exe"
 
-      - name: Upload Windows .exe artifact
+      - name: Upload Windows .exe artifacts
         uses: actions/upload-artifact@v4
         with:
           name: windows-exe
-          path: dist/Kayden-Base-Windows-Setup.exe
+          path: |
+            dist/Kayden-Base-Windows-Setup.exe
+            dist/Kayden-Base-Portable.exe
           if-no-files-found: error
 
   build-android-apk:

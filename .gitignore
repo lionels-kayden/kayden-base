@@ -47,3 +47,6 @@ next-env.d.ts
 # Rust Cargo workspace build artifacts
 /rust/target/
 
+# Local packaged release binaries
+/dist/
+
